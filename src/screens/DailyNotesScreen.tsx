@@ -8,100 +8,82 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { AppSettings, CountdownEvent, DailyNote } from '../types';
-import { hexToRgba, MOOD_META, ResolvedTheme } from '../theme/presets';
-import {
-  addDays,
-  formatYMD,
-  getDailyPrompt,
-  getEffectiveTargetDate,
-  todayYMD,
-} from '../utils/dateEngine';
+import { DailyNote, LanguageCode } from '../types';
+import { MinimalTheme } from '../theme/styles';
+import { formatLocalizedDate, Translations } from '../i18n/translations';
+import { addDays, formatYMD, todayYMD } from '../utils/dateEngine';
+import { DateWheelPicker } from '../components/DateWheelPicker';
 
 interface DailyNotesScreenProps {
   notes: DailyNote[];
-  events: CountdownEvent[];
-  settings: AppSettings;
-  theme: ResolvedTheme;
+  theme: MinimalTheme;
+  fontScale: number;
+  hapticsEnabled: boolean;
+  t: Translations;
+  lang: LanguageCode;
   onAddNote: (dateYMD: string) => void;
   onQuickCreateNote: (dateYMD: string, text: string) => void;
   onEditNote: (note: DailyNote) => void;
-  onToggleChecklistItem: (noteId: string, itemId: string) => void;
+  onShareNote: (note: DailyNote) => void;
 }
 
 export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
   notes,
-  events,
-  settings,
   theme,
+  fontScale,
+  hapticsEnabled,
+  t,
+  lang,
   onAddNote,
   onQuickCreateNote,
   onEditNote,
-  onToggleChecklistItem,
+  onShareNote,
 }) => {
   const todayStr = todayYMD();
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
-  const [showAllDates, setShowAllDates] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [quickInput, setQuickInput] = useState<string>('');
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [showAll, setShowAll] = useState(false);
+  const [showWheel, setShowWheel] = useState(false);
+  const [quickText, setQuickText] = useState('');
 
-  // Build 7-day strip: 4 days ago .. today .. +2 days ahead
   const dateStrip = useMemo(() => {
     const base = new Date();
-    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    const dows =
+      lang === 'en'
+        ? ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+        : ['日', '一', '二', '三', '四', '五', '六'];
     return Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(base, i - 4);
+      const d = addDays(base, i - 5);
       const ymd = formatYMD(d);
       return {
         ymd,
-        dayNum: d.getDate(),
-        dow: weekdays[d.getDay()],
+        day: d.getDate(),
+        dow: dows[d.getDay()],
         isToday: ymd === todayStr,
       };
     });
-  }, [todayStr]);
+  }, [todayStr, lang]);
 
-  const datesWithNotes = useMemo(() => {
+  const noteDateSet = useMemo(() => {
     const set = new Set<string>();
     notes.forEach((n) => set.add(n.date));
     return set;
   }, [notes]);
 
-  const eventsOnSelectedDate = useMemo(() => {
-    if (showAllDates) return [];
-    const now = new Date();
-    return events.filter((e) => {
-      const eff = formatYMD(getEffectiveTargetDate(e, now));
-      return eff === selectedDate || e.targetDate === selectedDate;
-    });
-  }, [events, selectedDate, showAllDates]);
-
-  const filteredNotes = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const visibleNotes = useMemo(() => {
     return notes
-      .filter((n) => {
-        if (!showAllDates && !q && n.date !== selectedDate) return false;
-        if (q) {
-          const hay =
-            `${n.title} ${n.content} ${n.tags.join(' ')} ${n.checklist
-              .map((c) => c.text)
-              .join(' ')}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
+      .filter((n) => (showAll ? true : n.date === selectedDate))
       .sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         return b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [notes, selectedDate, showAllDates, searchQuery]);
+  }, [notes, showAll, selectedDate]);
 
   const handleQuickSubmit = () => {
-    const trimmed = quickInput.trim();
+    const trimmed = quickText.trim();
     if (!trimmed) return;
     onQuickCreateNote(selectedDate, trimmed);
-    setQuickInput('');
-    if (showAllDates) setShowAllDates(false);
+    setQuickText('');
+    if (showAll) setShowAll(false);
   };
 
   return (
@@ -112,537 +94,362 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
       keyboardShouldPersistTaps="handled"
     >
       {/* Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={[styles.kicker, { color: theme.accent }]}>DAILY NOTES</Text>
-          <Text
-            style={[
-              styles.headerTitle,
-              { color: theme.text, fontFamily: theme.headingFont },
-            ]}
-          >
-            每日便條
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
+      <View style={styles.header}>
+        <Text
+          style={{
+            fontSize: Math.round(22 * fontScale),
+            color: theme.text,
+            fontFamily: theme.fontBold,
+            fontWeight: theme.isBoldSans ? '900' : '600',
+            letterSpacing: 0.4,
+            includeFontPadding: false,
+          }}
+        >
+          {t.notesTitle}
+        </Text>
+        <View style={styles.headerRight}>
           <Pressable
-            onPress={() => setShowAllDates((v) => !v)}
-            style={[
-              styles.modeBtn,
-              {
-                backgroundColor: showAllDates ? theme.accentSoft : theme.surface,
-                borderColor: showAllDates ? theme.accent : theme.border,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
+            onPress={() => setShowAll((v) => !v)}
+            hitSlop={8}
+            style={[styles.softPill, { backgroundColor: theme.btnSoftBg }]}
           >
             <Text
               style={{
-                fontSize: 12,
-                fontWeight: '600',
-                color: showAllDates ? theme.accent : theme.textSecondary,
+                fontSize: Math.round(13 * fontScale),
+                color: theme.btnSoftText,
+                fontFamily: theme.fontMedium,
+                fontWeight: theme.isBoldSans ? '700' : '500',
+                includeFontPadding: false,
               }}
             >
-              {showAllDates ? '全部紀錄' : '按日檢視'}
+              {showAll ? t.viewToday : t.viewAll}
             </Text>
           </Pressable>
           <Pressable
             onPress={() => onAddNote(selectedDate)}
-            style={[
-              styles.addPill,
-              {
-                backgroundColor: theme.accent,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
+            hitSlop={8}
+            style={[styles.addBtn, { backgroundColor: theme.btnSoftBg }]}
           >
-            <Ionicons name="create-outline" size={16} color="#FFFFFF" />
-            <Text style={styles.addPillText}>寫便條</Text>
+            <Ionicons name="add" size={22} color={theme.btnSoftText} />
           </Pressable>
         </View>
       </View>
 
-      {/* Search bar */}
-      <View
-        style={[
-          styles.searchBar,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: theme.radiusPill,
-          },
-        ]}
-      >
-        <Ionicons name="search" size={16} color={theme.textMuted} />
+      {/* Date selector row + collapsible vertical wheel */}
+      {!showAll ? (
+        <>
+          <Pressable
+            onPress={() => setShowWheel((v) => !v)}
+            style={styles.dateHeaderRow}
+          >
+            <Text
+              style={{
+                fontSize: Math.round(13 * fontScale),
+                color: theme.accent,
+                fontFamily: theme.fontMedium,
+                fontWeight: theme.isBoldSans ? '700' : '600',
+                includeFontPadding: false,
+              }}
+            >
+              {formatLocalizedDate(selectedDate, lang)}
+            </Text>
+            <Ionicons
+              name={showWheel ? 'chevron-up' : 'chevron-down'}
+              size={15}
+              color={theme.accent}
+            />
+          </Pressable>
+
+          {showWheel ? (
+            <View
+              style={[styles.wheelWrap, { borderBottomColor: theme.hairline }]}
+            >
+              <DateWheelPicker
+                valueYMD={selectedDate}
+                onChangeYMD={setSelectedDate}
+                theme={theme}
+                fontScale={fontScale}
+                hapticsEnabled={hapticsEnabled}
+                yearSuffix={t.yearSuffix}
+                monthSuffix={t.monthSuffix}
+                daySuffix={t.daySuffix}
+              />
+            </View>
+          ) : (
+            <View
+              style={[styles.dateStrip, { borderBottomColor: theme.hairline }]}
+            >
+              {dateStrip.map((d) => {
+                const active = selectedDate === d.ymd;
+                const hasNote = noteDateSet.has(d.ymd);
+                return (
+                  <Pressable
+                    key={d.ymd}
+                    onPress={() => setSelectedDate(d.ymd)}
+                    style={styles.dayCol}
+                  >
+                    <Text
+                      style={{
+                        fontSize: Math.round(11 * fontScale),
+                        color: active ? theme.accent : theme.textMuted,
+                        fontFamily: theme.fontRegular,
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {d.dow}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: Math.round(16 * fontScale),
+                        color: active ? theme.text : theme.textSecondary,
+                        fontFamily: active ? theme.fontBold : theme.fontRegular,
+                        fontWeight: theme.isBoldSans
+                          ? active
+                            ? '800'
+                            : '500'
+                          : active
+                          ? '700'
+                          : '400',
+                        fontVariant: ['tabular-nums'],
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {d.day}
+                    </Text>
+                    <View
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor: active
+                            ? theme.accent
+                            : hasNote
+                            ? theme.textMuted
+                            : 'transparent',
+                        },
+                      ]}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </>
+      ) : null}
+
+      {/* Minimal Underline Quick Capture */}
+      <View style={[styles.quickRow, { borderBottomColor: theme.hairline }]}>
         <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder="搜尋便條、標籤或待辦..."
+          value={quickText}
+          onChangeText={setQuickText}
+          onSubmitEditing={handleQuickSubmit}
+          placeholder={t.quickNotePlaceholder}
           placeholderTextColor={theme.textMuted}
-          style={[styles.searchInput, { color: theme.text }]}
+          style={[
+            styles.quickInput,
+            {
+              color: theme.text,
+              fontFamily: theme.fontRegular,
+              fontSize: Math.round(15 * fontScale),
+            },
+          ]}
         />
-        {searchQuery ? (
-          <Pressable onPress={() => setSearchQuery('')}>
-            <Ionicons name="close-circle" size={16} color={theme.textMuted} />
+        {quickText.trim() ? (
+          <Pressable onPress={handleQuickSubmit} hitSlop={10}>
+            <Ionicons name="arrow-up-circle" size={26} color={theme.accent} />
           </Pressable>
         ) : null}
       </View>
 
-      {/* 7-Day Date Strip */}
-      {!showAllDates && !searchQuery ? (
-        <View style={styles.dateStripRow}>
-          {dateStrip.map((d) => {
-            const active = selectedDate === d.ymd;
-            const hasNote = datesWithNotes.has(d.ymd);
-            return (
-              <Pressable
-                key={d.ymd}
-                onPress={() => setSelectedDate(d.ymd)}
-                style={[
-                  styles.dayPill,
-                  {
-                    backgroundColor: active ? theme.accent : theme.surface,
-                    borderColor: active
-                      ? theme.accent
-                      : d.isToday
-                      ? hexToRgba(theme.accent, 0.5)
-                      : theme.border,
-                    borderRadius: theme.radiusMd,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dayDow,
-                    { color: active ? '#FFFFFF' : theme.textMuted },
-                  ]}
-                >
-                  {d.isToday ? '今' : d.dow}
-                </Text>
-                <Text
-                  style={[
-                    styles.dayNum,
-                    {
-                      color: active ? '#FFFFFF' : theme.text,
-                      fontFamily: theme.numeralFont,
-                    },
-                  ]}
-                >
-                  {d.dayNum}
-                </Text>
-                <View
-                  style={[
-                    styles.dayDot,
-                    {
-                      backgroundColor: hasNote
-                        ? active
-                          ? '#FFFFFF'
-                          : theme.accent
-                        : 'transparent',
-                    },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {/* Quick 1-line Capture */}
-      <View
-        style={[
-          styles.quickCaptureBox,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.border,
-            borderRadius: theme.radiusMd,
-          },
-        ]}
-      >
-        <TextInput
-          value={quickInput}
-          onChangeText={setQuickInput}
-          onSubmitEditing={handleQuickSubmit}
-          placeholder={
-            settings.dailyPromptEnabled
-              ? `隨手記：${getDailyPrompt(selectedDate)}`
-              : '快速寫下一句今日便條，按送出即儲存...'
-          }
-          placeholderTextColor={theme.textMuted}
-          style={[styles.quickInput, { color: theme.text }]}
-        />
-        <Pressable
-          onPress={handleQuickSubmit}
-          disabled={!quickInput.trim()}
-          style={[
-            styles.quickSendBtn,
-            {
-              backgroundColor: quickInput.trim()
-                ? theme.accent
-                : theme.surface,
-              borderRadius: theme.radiusSm,
-            },
-          ]}
-        >
-          <Ionicons
-            name="arrow-up"
-            size={16}
-            color={quickInput.trim() ? '#FFFFFF' : theme.textMuted}
-          />
-        </Pressable>
-      </View>
-
-      {/* Linked Countdown Events on Selected Date */}
-      {eventsOnSelectedDate.length > 0 ? (
-        <View
-          style={[
-            styles.linkedBanner,
-            {
-              backgroundColor: theme.accentSoft,
-              borderColor: hexToRgba(theme.accent, 0.35),
-              borderRadius: theme.radiusMd,
-            },
-          ]}
-        >
-          <Ionicons name="sparkles-outline" size={16} color={theme.accent} />
-          <Text style={[styles.linkedText, { color: theme.text }]}>
-            這天的倒數事件：
-            {eventsOnSelectedDate
-              .map((e) => `${e.emoji || ''} ${e.title}`)
-              .join('、')}
-          </Text>
-        </View>
-      ) : null}
-
-      {/* Note Feed */}
-      {filteredNotes.length === 0 ? (
-        <View
-          style={[
-            styles.emptyCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-              borderRadius: theme.radiusMd,
-            },
-          ]}
-        >
-          <Ionicons name="document-text-outline" size={28} color={theme.textMuted} />
-          <Text style={[styles.emptyTitle, { color: theme.textSecondary }]}>
-            {searchQuery
-              ? '找不到符合條件的便條'
-              : `${selectedDate} 還沒有便條`}
-          </Text>
-          <Pressable
-            onPress={() => onAddNote(selectedDate)}
-            style={[
-              styles.emptyCta,
-              {
-                backgroundColor: theme.accentSoft,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
+      {/* Clean Journal Entries with Share Icon */}
+      {visibleNotes.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <Text
+            style={{
+              color: theme.textMuted,
+              fontSize: Math.round(14 * fontScale),
+              fontFamily: theme.fontRegular,
+              includeFontPadding: false,
+            }}
           >
-            <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 13 }}>
-              + 寫一張今天的便條
-            </Text>
-          </Pressable>
+            {showAll ? t.emptyNotesAll : t.emptyNotesToday}
+          </Text>
         </View>
       ) : (
-        <View style={{ gap: 12 }}>
-          {filteredNotes.map((note) => {
-            const moodMeta = MOOD_META[note.mood] || MOOD_META.focused;
-            const barColor = note.colorAccent || moodMeta.color;
-            return (
-              <Pressable
-                key={note.id}
-                onPress={() => onEditNote(note)}
-                style={({ pressed }) => [
-                  styles.noteCard,
-                  {
-                    backgroundColor: theme.card,
-                    borderColor: theme.border,
-                    borderRadius: theme.radiusMd,
-                    opacity: pressed ? 0.94 : 1,
-                  },
-                ]}
-              >
-                <View style={[styles.noteBar, { backgroundColor: barColor }]} />
-                <View style={styles.noteContent}>
-                  <View style={styles.noteMetaRow}>
-                    <View style={styles.rowCenter}>
-                      <View
-                        style={[
-                          styles.moodBadge,
-                          {
-                            backgroundColor: hexToRgba(moodMeta.color, 0.16),
-                            borderRadius: theme.radiusPill,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: '600',
-                            color: moodMeta.color,
-                          }}
-                        >
-                          {moodMeta.emoji} {moodMeta.label}
-                        </Text>
-                      </View>
-                      {note.pinned ? (
-                        <Ionicons name="pin" size={12} color={theme.accent} />
-                      ) : null}
-                    </View>
+        <View style={styles.feed}>
+          {visibleNotes.map((note) => (
+            <Pressable
+              key={note.id}
+              onPress={() => onEditNote(note)}
+              style={({ pressed }) => [
+                styles.noteItem,
+                {
+                  borderBottomColor: theme.hairline,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <View style={styles.noteMeta}>
+                <Text
+                  style={{
+                    fontSize: Math.round(12 * fontScale),
+                    color: theme.textMuted,
+                    fontFamily: theme.fontRegular,
+                    includeFontPadding: false,
+                  }}
+                >
+                  {formatLocalizedDate(note.date, lang)}
+                </Text>
+                <View style={styles.noteRightMeta}>
+                  {note.pinned ? (
                     <Text
-                      style={[
-                        styles.noteDate,
-                        {
-                          color: theme.textMuted,
-                          fontFamily: theme.numeralFont,
-                        },
-                      ]}
+                      style={{
+                        fontSize: Math.round(11 * fontScale),
+                        color: theme.accent,
+                        fontFamily: theme.fontMedium,
+                        includeFontPadding: false,
+                      }}
                     >
-                      {note.date}
+                      {t.pinnedTag}
                     </Text>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.noteTitle,
-                      { color: theme.text, fontFamily: theme.headingFont },
-                    ]}
+                  ) : null}
+                  <Pressable
+                    onPress={() => onShareNote(note)}
+                    hitSlop={10}
+                    style={styles.shareIconBtn}
                   >
-                    {note.title}
-                  </Text>
-
-                  {note.content ? (
-                    <Text
-                      style={[styles.noteBody, { color: theme.textSecondary }]}
-                    >
-                      {note.content}
-                    </Text>
-                  ) : null}
-
-                  {note.checklist.length > 0 ? (
-                    <View style={styles.checklistWrap}>
-                      {note.checklist.map((item) => (
-                        <Pressable
-                          key={item.id}
-                          onPress={() => onToggleChecklistItem(note.id, item.id)}
-                          hitSlop={6}
-                          style={styles.checkItemRow}
-                        >
-                          <Ionicons
-                            name={item.done ? 'checkbox' : 'square-outline'}
-                            size={17}
-                            color={item.done ? theme.success : theme.textMuted}
-                          />
-                          <Text
-                            style={{
-                              flex: 1,
-                              fontSize: 13,
-                              color: item.done ? theme.textMuted : theme.text,
-                              textDecorationLine: item.done
-                                ? 'line-through'
-                                : 'none',
-                            }}
-                          >
-                            {item.text}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {note.tags.length > 0 ? (
-                    <View style={styles.tagRow}>
-                      {note.tags.map((t) => (
-                        <View
-                          key={t}
-                          style={[
-                            styles.tagPill,
-                            {
-                              backgroundColor: theme.surface,
-                              borderRadius: theme.radiusPill,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              color: theme.textMuted,
-                              fontWeight: '600',
-                            }}
-                          >
-                            #{t}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
+                    <Ionicons
+                      name="share-outline"
+                      size={16}
+                      color={theme.textMuted}
+                    />
+                  </Pressable>
                 </View>
-              </Pressable>
-            );
-          })}
+              </View>
+              {note.title ? (
+                <Text
+                  style={{
+                    fontSize: Math.round(16 * fontScale),
+                    color: theme.text,
+                    fontFamily: theme.fontBold,
+                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    includeFontPadding: false,
+                  }}
+                >
+                  {note.title}
+                </Text>
+              ) : null}
+              {note.content ? (
+                <Text
+                  style={{
+                    fontSize: Math.round(15 * fontScale),
+                    lineHeight: Math.round(24 * fontScale),
+                    color: theme.textSecondary,
+                    fontFamily: theme.fontRegular,
+                    includeFontPadding: false,
+                  }}
+                >
+                  {note.content}
+                </Text>
+              ) : null}
+            </Pressable>
+          ))}
         </View>
       )}
 
-      <View style={{ height: 32 }} />
+      <View style={{ height: 44 }} />
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    gap: 14,
+    paddingHorizontal: 22,
+    paddingTop: 14,
   },
-  headerRow: {
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 14,
   },
-  kicker: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    marginBottom: 2,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  headerActions: {
+  headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  modeBtn: {
-    paddingHorizontal: 12,
-    height: 36,
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  addPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 13,
-    height: 36,
-  },
-  addPillText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  softPill: {
     paddingHorizontal: 14,
-    height: 40,
-    borderWidth: 1,
+    height: 34,
+    borderRadius: 999,
+    justifyContent: 'center',
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
+  addBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dateStripRow: {
+  dateHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  wheelWrap: {
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  dateStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  dayCol: {
+    flex: 1,
+    alignItems: 'center',
     gap: 6,
   },
-  dayPill: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 9,
-    borderWidth: 1,
-    gap: 3,
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 99,
   },
-  dayDow: { fontSize: 10, fontWeight: '600' },
-  dayNum: { fontSize: 15, fontWeight: '800' },
-  dayDot: { width: 5, height: 5, borderRadius: 99, marginTop: 1 },
-  quickCaptureBox: {
+  quickRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 14,
-    paddingRight: 8,
-    paddingVertical: 8,
-    borderWidth: 1,
-    gap: 8,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
   quickInput: {
     flex: 1,
-    fontSize: 14,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
-  quickSendBtn: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
+  feed: {
+    marginTop: 6,
   },
-  linkedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
+  noteItem: {
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 6,
   },
-  linkedText: { fontSize: 12, fontWeight: '600', flex: 1 },
-  emptyCard: {
-    padding: 32,
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-  },
-  emptyTitle: { fontSize: 14 },
-  emptyCta: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    marginTop: 4,
-  },
-  noteCard: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  noteBar: { width: 4 },
-  noteContent: {
-    flex: 1,
-    padding: 14,
-    gap: 8,
-  },
-  noteMetaRow: {
+  noteMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  rowCenter: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  moodBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  noteDate: { fontSize: 11 },
-  noteTitle: { fontSize: 16, fontWeight: '700' },
-  noteBody: { fontSize: 14, lineHeight: 21 },
-  checklistWrap: { gap: 7, marginTop: 2 },
-  checkItemRow: {
+  noteRightMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  tagRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
+  shareIconBtn: {
+    padding: 2,
   },
-  tagPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+  emptyWrap: {
+    paddingVertical: 64,
+    alignItems: 'center',
   },
 });

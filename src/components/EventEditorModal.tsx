@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
+  Image,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -12,921 +15,1054 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  CardStylePreset,
-  Category,
   CountdownEvent,
   CountdownMode,
-  DisplayUnit,
-  Milestone,
+  ReminderMode,
   RepeatRule,
 } from '../types';
-import {
-  ACCENT_SWATCHES,
-  CARD_GRADIENTS,
-  hexToRgba,
-  ResolvedTheme,
-} from '../theme/presets';
+import { MinimalTheme } from '../theme/styles';
+import { getCategoryLabel, Translations } from '../i18n/translations';
+import { CATEGORY_KEYS } from '../data/seedData';
 import { addDays, formatYMD, todayYMD } from '../utils/dateEngine';
+import { DateWheelPicker } from './DateWheelPicker';
+import { TimeWheelPicker } from './TimeWheelPicker';
+import { ColorSpectrumPicker } from './ColorSpectrumPicker';
 
 interface EventEditorModalProps {
   visible: boolean;
   initialEvent?: CountdownEvent | null;
-  defaultDate?: string;
-  categories: Category[];
-  theme: ResolvedTheme;
+  globalNotificationsEnabled: boolean;
+  hapticsEnabled: boolean;
+  theme: MinimalTheme;
+  fontScale: number;
+  t: Translations;
   onClose: () => void;
   onSave: (event: CountdownEvent) => void;
   onDelete?: (id: string) => void;
 }
 
-const EMOJI_CHOICES = [
-  '🎯',
-  '✨',
-  '✈️',
-  '🎂',
-  '📚',
-  '🏠',
-  '🏃',
-  '🎆',
-  '☕',
-  '🎵',
-  '🌿',
-  '💍',
-  '🏖️',
-  '🎓',
-];
-
-const REPEAT_OPTIONS: { id: RepeatRule; label: string }[] = [
-  { id: 'none', label: '一次性' },
-  { id: 'weekly', label: '每週' },
-  { id: 'monthly', label: '每月' },
-  { id: 'yearly', label: '每年' },
-];
-
-const UNIT_OPTIONS: { id: DisplayUnit; label: string }[] = [
-  { id: 'days', label: '天數' },
-  { id: 'workdays', label: '工作日' },
-  { id: 'weeks', label: '週+天' },
-  { id: 'months', label: '月+天' },
-  { id: 'percent', label: '進度%' },
-  { id: 'hms', label: '時分秒' },
-];
-
-const CARD_STYLE_OPTIONS: { id: CardStylePreset; label: string }[] = [
-  { id: 'matte', label: '霧面純色' },
-  { id: 'gradient', label: '低調漸層' },
-  { id: 'outline', label: '極簡線框' },
-  { id: 'flip', label: '翻頁數字' },
-];
-
 export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   visible,
   initialEvent,
-  defaultDate,
-  categories,
+  globalNotificationsEnabled,
+  hapticsEnabled,
   theme,
+  fontScale,
+  t,
   onClose,
   onSave,
   onDelete,
 }) => {
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
-  const [subtitle, setSubtitle] = useState('');
-  const [emoji, setEmoji] = useState('🎯');
+  const [targetDate, setTargetDate] = useState(todayYMD());
   const [mode, setMode] = useState<CountdownMode>('countdown');
-  const [targetDate, setTargetDate] = useState(defaultDate || todayYMD());
-  const [targetTime, setTargetTime] = useState('');
-  const [startDate, setStartDate] = useState('');
   const [repeat, setRepeat] = useState<RepeatRule>('none');
-  const [categoryId, setCategoryId] = useState(categories[0]?.id || 'life');
-  const [displayUnit, setDisplayUnit] = useState<DisplayUnit>('days');
-  const [cardStyle, setCardStyle] = useState<CardStylePreset>('matte');
-  const [gradientId, setGradientId] = useState<string>('none');
-  const [accentColor, setAccentColor] = useState<string>('');
-  const [pinned, setPinned] = useState(false);
+  const [category, setCategory] = useState<string>('life');
   const [note, setNote] = useState('');
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
-  const [newMilestone, setNewMilestone] = useState('');
+  const [pinned, setPinned] = useState(false);
+  const [backgroundImageUri, setBackgroundImageUri] = useState<string | undefined>(undefined);
+  const [cardBackgroundImageUri, setCardBackgroundImageUri] = useState<string | undefined>(undefined);
+  const [textColor, setTextColor] = useState<string | undefined>(undefined);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderMode, setReminderMode] = useState<ReminderMode>('sameDayTime');
+  const [reminderTime, setReminderTime] = useState<string>('09:00');
+  const [reminderDaysText, setReminderDaysText] = useState<string>('1');
+
+  const translateY = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) return;
+    translateY.setValue(0);
     if (initialEvent) {
       setTitle(initialEvent.title);
-      setSubtitle(initialEvent.subtitle || '');
-      setEmoji(initialEvent.emoji || '🎯');
-      setMode(initialEvent.mode);
       setTargetDate(initialEvent.targetDate);
-      setTargetTime(initialEvent.targetTime || '');
-      setStartDate(initialEvent.startDate || '');
+      setMode(initialEvent.mode);
       setRepeat(initialEvent.repeat);
-      setCategoryId(initialEvent.categoryId || categories[0]?.id || 'life');
-      setDisplayUnit(initialEvent.displayUnit);
-      setCardStyle(initialEvent.cardStyle || 'matte');
-      setGradientId(initialEvent.gradientId || 'none');
-      setAccentColor(initialEvent.accentColor || '');
-      setPinned(initialEvent.pinned);
+      setCategory(initialEvent.category || 'life');
       setNote(initialEvent.note || '');
-      setMilestones(initialEvent.milestones || []);
+      setPinned(initialEvent.pinned);
+      setBackgroundImageUri(initialEvent.backgroundImageUri);
+      setCardBackgroundImageUri(initialEvent.cardBackgroundImageUri);
+      setTextColor(initialEvent.textColor);
+      setReminderEnabled(Boolean(initialEvent.reminderEnabled));
+      setReminderMode(initialEvent.reminderMode ?? 'sameDayTime');
+      setReminderTime(initialEvent.reminderTime || '09:00');
+      setReminderDaysText(String(initialEvent.reminderDaysBefore ?? 1));
     } else {
       setTitle('');
-      setSubtitle('');
-      setEmoji('🎯');
+      setTargetDate(formatYMD(addDays(new Date(), 30)));
       setMode('countdown');
-      setTargetDate(defaultDate || formatYMD(addDays(new Date(), 30)));
-      setTargetTime('');
-      setStartDate(todayYMD());
       setRepeat('none');
-      setCategoryId(categories[0]?.id || 'life');
-      setDisplayUnit('days');
-      setCardStyle('gradient');
-      setGradientId('ember');
-      setAccentColor('');
-      setPinned(false);
+      setCategory('life');
       setNote('');
-      setMilestones([]);
+      setPinned(false);
+      setBackgroundImageUri(undefined);
+      setCardBackgroundImageUri(undefined);
+      setTextColor(undefined);
+      setReminderEnabled(false);
+      setReminderMode('sameDayTime');
+      setReminderTime('09:00');
+      setReminderDaysText('1');
     }
-    setNewMilestone('');
-  }, [visible, initialEvent, defaultDate, categories]);
+  }, [visible, initialEvent, translateY]);
 
-  const handleAddMilestone = () => {
-    const trimmed = newMilestone.trim();
-    if (!trimmed) return;
-    setMilestones((prev) => [
-      ...prev,
-      { id: `ms-${Date.now()}-${Math.random()}`, title: trimmed, done: false },
-    ]);
-    setNewMilestone('');
+  const headerPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) translateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 80 || g.vy > 0.6) {
+          Animated.timing(translateY, {
+            toValue: 400,
+            duration: 160,
+            useNativeDriver: true,
+          }).start(() => onClose());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
+  const pickCroppedImage = async (
+    target: 'outer' | 'card'
+  ) => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(t.photoPermDenied);
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+    if (!result.canceled && result.assets[0]?.uri) {
+      if (target === 'outer') {
+        setBackgroundImageUri(result.assets[0].uri);
+      } else {
+        setCardBackgroundImageUri(result.assets[0].uri);
+      }
+    }
   };
 
-  const handleSubmit = () => {
+  const handleSave = () => {
     const cleanTitle = title.trim();
     if (!cleanTitle) {
-      Alert.alert('請輸入事件名稱', '幫這個倒數或紀念日取個標題吧。');
+      Alert.alert(t.missingTitleAlert);
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate.trim())) {
-      Alert.alert('日期格式不正確', '請使用 YYYY-MM-DD 格式，例如 2027-01-01。');
-      return;
-    }
-
-    const saved: CountdownEvent = {
+    const parsedDays = Math.max(1, parseInt(reminderDaysText, 10) || 1);
+    onSave({
       id: initialEvent?.id || `evt-${Date.now()}`,
       title: cleanTitle,
-      subtitle: subtitle.trim() || undefined,
-      emoji,
+      targetDate,
       mode,
-      targetDate: targetDate.trim(),
-      targetTime: targetTime.trim() || undefined,
-      startDate: startDate.trim() || undefined,
       repeat,
-      categoryId,
-      displayUnit,
-      cardStyle,
-      gradientId,
-      accentColor: accentColor || undefined,
+      category,
       pinned,
-      milestones,
       note: note.trim() || undefined,
+      backgroundImageUri,
+      cardBackgroundImageUri,
+      textColor,
+      reminderEnabled: mode === 'countdown' ? reminderEnabled : false,
+      reminderMode,
+      reminderTime,
+      reminderDaysBefore: parsedDays,
       createdAt: initialEvent?.createdAt || todayYMD(),
-    };
-    onSave(saved);
+    });
     onClose();
   };
 
-  const quickDates = [
-    { label: '+7 天', val: formatYMD(addDays(new Date(), 7)) },
-    { label: '+30 天', val: formatYMD(addDays(new Date(), 30)) },
-    { label: '+90 天', val: formatYMD(addDays(new Date(), 90)) },
-    { label: '明年元旦', val: `${new Date().getFullYear() + 1}-01-01` },
+  const repeatOptions: { id: RepeatRule; label: string }[] = [
+    { id: 'none', label: t.repeatNone },
+    { id: 'weekly', label: t.repeatWeekly },
+    { id: 'monthly', label: t.repeatMonthly },
+    { id: 'yearly', label: t.repeatYearly },
   ];
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.container, { backgroundColor: theme.bg }]}
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+    >
+      <Animated.View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.bg,
+            paddingTop: Math.max(insets.top, 20) + 10,
+            transform: [{ translateY }],
+          },
+        ]}
       >
-        <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={[styles.headerAction, { color: theme.textSecondary }]}>
-              取消
-            </Text>
-          </Pressable>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>
-            {initialEvent ? '編輯倒數日' : '新增倒數日'}
-          </Text>
-          <Pressable onPress={handleSubmit} hitSlop={10}>
-            <Text
-              style={[
-                styles.headerAction,
-                { color: theme.accent, fontWeight: '700' },
-              ]}
-            >
-              儲存
-            </Text>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          contentContainerStyle={styles.scrollBody}
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1 }}
         >
-          {/* Mode Switch */}
-          <View
-            style={[
-              styles.segmented,
-              {
-                backgroundColor: theme.surface,
-                borderRadius: theme.radiusPill,
-                borderColor: theme.border,
-              },
-            ]}
-          >
-            {(
-              [
-                { id: 'countdown', label: '倒數日 (還有幾天)' },
-                { id: 'countup', label: '正數日 / 紀念日 (已過幾天)' },
-              ] as const
-            ).map((opt) => {
-              const active = mode === opt.id;
-              return (
-                <Pressable
-                  key={opt.id}
-                  onPress={() => setMode(opt.id)}
-                  style={[
-                    styles.segItem,
-                    {
-                      backgroundColor: active ? theme.accent : 'transparent',
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.segText,
-                      { color: active ? '#FFFFFF' : theme.textSecondary },
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Emoji Picker */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            圖示與名稱
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.emojiRow}
-          >
-            {EMOJI_CHOICES.map((em) => {
-              const active = emoji === em;
-              return (
-                <Pressable
-                  key={em}
-                  onPress={() => setEmoji(em)}
-                  style={[
-                    styles.emojiChip,
-                    {
-                      backgroundColor: active
-                        ? hexToRgba(theme.accent, 0.2)
-                        : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: theme.radiusSm,
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: 19 }}>{em}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder="事件標題（例如：日本旅行、生日、交功課）"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          />
-          <TextInput
-            value={subtitle}
-            onChangeText={setSubtitle}
-            placeholder="副標題或地點（選填）"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          />
-
-          {/* Date section */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            目標日期與進度起點
-          </Text>
-          <View style={styles.rowTwo}>
-            <View style={{ flex: 1.4 }}>
-              <Text style={[styles.miniLabel, { color: theme.textMuted }]}>
-                目標日期 (YYYY-MM-DD)
-              </Text>
-              <TextInput
-                value={targetDate}
-                onChangeText={setTargetDate}
-                placeholder="2027-01-01"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    color: theme.text,
-                    borderRadius: theme.radiusSm,
-                    fontFamily: theme.numeralFont,
-                  },
-                ]}
-              />
+          <View {...headerPan.panHandlers}>
+            <View style={styles.handleWrap}>
+              <View style={[styles.handle, { backgroundColor: theme.hairline }]} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.miniLabel, { color: theme.textMuted }]}>
-                時間 (選填 HH:mm)
-              </Text>
-              <TextInput
-                value={targetTime}
-                onChangeText={setTargetTime}
-                placeholder="09:00"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    color: theme.text,
-                    borderRadius: theme.radiusSm,
-                    fontFamily: theme.numeralFont,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
-          <View style={styles.chipWrap}>
-            {quickDates.map((q) => (
+            <View style={[styles.header, { borderBottomColor: theme.hairline }]}>
               <Pressable
-                key={q.label}
-                onPress={() => setTargetDate(q.val)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    borderRadius: theme.radiusPill,
-                  },
-                ]}
+                onPress={onClose}
+                hitSlop={10}
+                style={[styles.circleBackBtn, { backgroundColor: theme.btnSoftBg }]}
               >
-                <Text style={[styles.chipText, { color: theme.textSecondary }]}>
-                  {q.label}
-                </Text>
+                <Ionicons name="chevron-back" size={18} color={theme.btnSoftText} />
               </Pressable>
-            ))}
-          </View>
 
-          {mode === 'countdown' ? (
-            <View style={styles.rowTwo}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.miniLabel, { color: theme.textMuted }]}>
-                  起始日（填寫後會顯示進度條）
-                </Text>
-                <TextInput
-                  value={startDate}
-                  onChangeText={setStartDate}
-                  placeholder="留空則不顯示進度條"
-                  placeholderTextColor={theme.textMuted}
-                  style={[
-                    styles.input,
-                    {
-                      backgroundColor: theme.surface,
-                      borderColor: theme.border,
-                      color: theme.text,
-                      borderRadius: theme.radiusSm,
-                      fontFamily: theme.numeralFont,
-                    },
-                  ]}
-                />
-              </View>
-              <Pressable
-                onPress={() => setStartDate(todayYMD())}
-                style={[
-                  styles.inlineBtn,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    borderRadius: theme.radiusSm,
-                    marginTop: 18,
-                  },
-                ]}
-              >
-                <Text style={{ color: theme.accent, fontWeight: '600', fontSize: 12 }}>
-                  設為今天
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          {/* Category */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            生活分類
-          </Text>
-          <View style={styles.chipWrap}>
-            {categories.map((cat) => {
-              const active = categoryId === cat.id;
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() => setCategoryId(cat.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active
-                        ? hexToRgba(cat.color, 0.2)
-                        : theme.surface,
-                      borderColor: active ? cat.color : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: active ? cat.color : theme.textSecondary },
-                    ]}
-                  >
-                    {cat.emoji} {cat.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Repeat & Unit */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            重複週期與顯示單位
-          </Text>
-          <View style={styles.chipWrap}>
-            {REPEAT_OPTIONS.map((r) => {
-              const active = repeat === r.id;
-              return (
-                <Pressable
-                  key={r.id}
-                  onPress={() => setRepeat(r.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.accentSoft : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: active ? theme.accent : theme.textSecondary },
-                    ]}
-                  >
-                    {r.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={[styles.chipWrap, { marginTop: 8 }]}>
-            {UNIT_OPTIONS.map((u) => {
-              const active = displayUnit === u.id;
-              return (
-                <Pressable
-                  key={u.id}
-                  onPress={() => setDisplayUnit(u.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.accentSoft : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: active ? theme.accent : theme.textSecondary },
-                    ]}
-                  >
-                    {u.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Per-card appearance customization */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            卡片專屬視覺自定義
-          </Text>
-          <View style={styles.chipWrap}>
-            {CARD_STYLE_OPTIONS.map((cs) => {
-              const active = cardStyle === cs.id;
-              return (
-                <Pressable
-                  key={cs.id}
-                  onPress={() => setCardStyle(cs.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.accentSoft : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { color: active ? theme.accent : theme.textSecondary },
-                    ]}
-                  >
-                    {cs.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {cardStyle === 'gradient' ? (
-            <View style={[styles.chipWrap, { marginTop: 8 }]}>
-              {CARD_GRADIENTS.filter((g) => g.id !== 'none').map((g) => {
-                const active = gradientId === g.id;
-                return (
-                  <Pressable
-                    key={g.id}
-                    onPress={() => setGradientId(g.id)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: g.colors[0],
-                        borderColor: active ? theme.accent : theme.borderStrong,
-                        borderRadius: theme.radiusPill,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.chipText, { color: '#F8FAFC' }]}>
-                      {g.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-
-          <Text style={[styles.miniLabel, { color: theme.textMuted, marginTop: 10 }]}>
-            卡片點綴色（留空跟隨分類／全域主題）
-          </Text>
-          <View style={styles.swatchRow}>
-            <Pressable
-              onPress={() => setAccentColor('')}
-              style={[
-                styles.swatchAuto,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: accentColor === '' ? theme.accent : theme.border,
-                },
-              ]}
-            >
-              <Text style={{ color: theme.textSecondary, fontSize: 11 }}>自動</Text>
-            </Pressable>
-            {ACCENT_SWATCHES.map((sw) => {
-              const active = accentColor === sw.hex;
-              return (
-                <Pressable
-                  key={sw.hex}
-                  onPress={() => setAccentColor(sw.hex)}
-                  style={[
-                    styles.swatchCircle,
-                    {
-                      backgroundColor: sw.hex,
-                      borderWidth: active ? 2.5 : 0,
-                      borderColor: '#FFFFFF',
-                    },
-                  ]}
-                />
-              );
-            })}
-          </View>
-
-          {/* Milestones */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            階段里程碑（子任務）
-          </Text>
-          <View style={styles.rowTwo}>
-            <TextInput
-              value={newMilestone}
-              onChangeText={setNewMilestone}
-              placeholder="新增里程碑，例如：訂機票、買禮物"
-              placeholderTextColor={theme.textMuted}
-              onSubmitEditing={handleAddMilestone}
-              style={[
-                styles.input,
-                {
-                  flex: 1,
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
+              <Text
+                style={{
+                  fontSize: Math.round(15 * fontScale),
                   color: theme.text,
-                  borderRadius: theme.radiusSm,
-                  marginBottom: 0,
-                },
-              ]}
-            />
-            <Pressable
-              onPress={handleAddMilestone}
-              style={[
-                styles.inlineBtn,
-                {
-                  backgroundColor: theme.accent,
-                  borderColor: theme.accent,
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
-              <Ionicons name="add" size={18} color="#FFFFFF" />
-            </Pressable>
-          </View>
-          {milestones.map((ms) => (
-            <View
-              key={ms.id}
-              style={[
-                styles.milestoneRow,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
-              <Pressable
-                onPress={() =>
-                  setMilestones((prev) =>
-                    prev.map((m) => (m.id === ms.id ? { ...m, done: !m.done } : m))
-                  )
-                }
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  includeFontPadding: false,
+                }}
               >
-                <Ionicons
-                  name={ms.done ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={18}
-                  color={ms.done ? theme.success : theme.textMuted}
-                />
+                {initialEvent ? t.editCountdown : t.addCountdown}
+              </Text>
+
+              <Pressable
+                onPress={handleSave}
+                hitSlop={8}
+                style={[styles.googlePillBtn, { backgroundColor: theme.btnSaveBg }]}
+              >
                 <Text
                   style={{
-                    color: ms.done ? theme.textMuted : theme.text,
-                    textDecorationLine: ms.done ? 'line-through' : 'none',
-                    fontSize: 14,
+                    fontSize: Math.round(13 * fontScale),
+                    color: theme.btnSaveText,
+                    fontFamily: theme.fontBold,
+                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    includeFontPadding: false,
                   }}
                 >
-                  {ms.title}
+                  {t.save}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={() =>
-                  setMilestones((prev) => prev.filter((m) => m.id !== ms.id))
-                }
-              >
-                <Ionicons name="close" size={16} color={theme.textMuted} />
-              </Pressable>
             </View>
-          ))}
-
-          {/* Note & Pin */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            備註與置頂
-          </Text>
-          <TextInput
-            value={note}
-            onChangeText={setNote}
-            placeholder="寫下提醒、心情或準備清單..."
-            placeholderTextColor={theme.textMuted}
-            multiline
-            numberOfLines={3}
-            style={[
-              styles.input,
-              styles.textarea,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          />
-
-          <View
-            style={[
-              styles.switchRow,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          >
-            <View>
-              <Text style={[styles.switchTitle, { color: theme.text }]}>
-                設為置頂焦點事件
-              </Text>
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                顯示在主畫面最上方並啟用大字倒數
-              </Text>
-            </View>
-            <Switch
-              value={pinned}
-              onValueChange={setPinned}
-              trackColor={{ false: theme.borderStrong, true: theme.accent }}
-              thumbColor="#FFFFFF"
-            />
           </View>
 
-          {initialEvent && onDelete ? (
-            <Pressable
-              onPress={() => {
-                Alert.alert('刪除倒數日', `確定要刪除「${initialEvent.title}」嗎？`, [
-                  { text: '取消', style: 'cancel' },
-                  {
-                    text: '刪除',
-                    style: 'destructive',
-                    onPress: () => {
-                      onDelete(initialEvent.id);
-                      onClose();
-                    },
-                  },
-                ]);
-              }}
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: Math.max(insets.bottom, 24) + 32 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Title */}
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder={t.titlePlaceholder}
+              placeholderTextColor={theme.textMuted}
               style={[
-                styles.deleteBtn,
+                styles.titleInput,
                 {
-                  borderColor: hexToRgba(theme.danger, 0.4),
-                  borderRadius: theme.radiusSm,
+                  color: theme.text,
+                  borderBottomColor: theme.hairline,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontSize: Math.round(20 * fontScale),
                 },
               ]}
-            >
-              <Ionicons name="trash-outline" size={16} color={theme.danger} />
-              <Text style={{ color: theme.danger, fontWeight: '600' }}>
-                刪除此事件
-              </Text>
-            </Pressable>
-          ) : null}
+            />
 
-          <View style={{ height: 40 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+            {/* Mode */}
+            <View style={[styles.rowSection, { borderBottomColor: theme.hairline }]}>
+              <View style={styles.optionRow}>
+                {(
+                  [
+                    { id: 'countdown', label: t.modeCountdown },
+                    { id: 'countup', label: t.modeCountup },
+                  ] as const
+                ).map((m) => {
+                  const active = mode === m.id;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => setMode(m.id)}
+                      style={[
+                        styles.textOption,
+                        active && {
+                          borderBottomWidth: 2,
+                          borderBottomColor: theme.accent,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(14 * fontScale),
+                          fontFamily: active ? theme.fontBold : theme.fontRegular,
+                          fontWeight: theme.isBoldSans
+                            ? active
+                              ? '800'
+                              : '500'
+                            : active
+                            ? '600'
+                            : '400',
+                          color: active ? theme.text : theme.textMuted,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {m.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Vertical Wheel Date Picker */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <View style={styles.fieldHeaderRow}>
+                <Text
+                  style={{
+                    fontSize: Math.round(12 * fontScale),
+                    color: theme.textMuted,
+                    fontFamily: theme.fontRegular,
+                    includeFontPadding: false,
+                  }}
+                >
+                  {t.dateLabel}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: Math.round(13 * fontScale),
+                    color: theme.accent,
+                    fontFamily: theme.fontMedium,
+                    fontWeight: theme.isBoldSans ? '700' : '600',
+                    fontVariant: ['tabular-nums'],
+                    includeFontPadding: false,
+                  }}
+                >
+                  {targetDate}
+                </Text>
+              </View>
+              <DateWheelPicker
+                valueYMD={targetDate}
+                onChangeYMD={setTargetDate}
+                theme={theme}
+                fontScale={fontScale}
+                hapticsEnabled={hapticsEnabled}
+                yearSuffix={t.yearSuffix}
+                monthSuffix={t.monthSuffix}
+                daySuffix={t.daySuffix}
+              />
+            </View>
+
+            {/* Outer Frame Background Photo */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.bgPhotoLabel}
+              </Text>
+              {backgroundImageUri ? (
+                <View style={styles.photoRow}>
+                  <Image
+                    source={{ uri: backgroundImageUri }}
+                    style={styles.photoThumb}
+                  />
+                  <View style={styles.photoBtns}>
+                    <Pressable
+                      onPress={() => pickCroppedImage('outer')}
+                      style={[styles.googlePillBtn, { backgroundColor: theme.btnSoftBg }]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          color: theme.btnSoftText,
+                          fontFamily: theme.fontMedium,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.changePhoto}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setBackgroundImageUri(undefined)}
+                      style={[styles.googlePillBtn, { backgroundColor: theme.btnDangerBg }]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          color: theme.btnDangerText,
+                          fontFamily: theme.fontMedium,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.removePhoto}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => pickCroppedImage('outer')}
+                  style={[styles.uploadPillBtn, { backgroundColor: theme.btnSoftBg }]}
+                >
+                  <Ionicons name="image-outline" size={16} color={theme.btnSoftText} />
+                  <Text
+                    style={{
+                      fontSize: Math.round(13 * fontScale),
+                      color: theme.btnSoftText,
+                      fontFamily: theme.fontMedium,
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {t.pickCropPhoto}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
+            {/* Calendar Card Backdrop Photo (replaces original calendar card fill) */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.cardPhotoLabel}
+              </Text>
+              {cardBackgroundImageUri ? (
+                <View style={styles.photoRow}>
+                  <Image
+                    source={{ uri: cardBackgroundImageUri }}
+                    style={styles.photoThumb}
+                  />
+                  <View style={styles.photoBtns}>
+                    <Pressable
+                      onPress={() => pickCroppedImage('card')}
+                      style={[styles.googlePillBtn, { backgroundColor: theme.btnSoftBg }]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          color: theme.btnSoftText,
+                          fontFamily: theme.fontMedium,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.changePhoto}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => setCardBackgroundImageUri(undefined)}
+                      style={[styles.googlePillBtn, { backgroundColor: theme.btnDangerBg }]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          color: theme.btnDangerText,
+                          fontFamily: theme.fontMedium,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.removePhoto}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => pickCroppedImage('card')}
+                  style={[styles.uploadPillBtn, { backgroundColor: theme.btnSoftBg }]}
+                >
+                  <Ionicons name="albums-outline" size={16} color={theme.btnSoftText} />
+                  <Text
+                    style={{
+                      fontSize: Math.round(13 * fontScale),
+                      color: theme.btnSoftText,
+                      fontFamily: theme.fontMedium,
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {t.pickCardPhoto}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
+            {/* Countdown Date Font Color — Horizontal Draggable Spectrum + White/Black */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.textColorLabel}
+              </Text>
+              <ColorSpectrumPicker
+                value={textColor}
+                onChange={setTextColor}
+                theme={theme}
+                fontScale={fontScale}
+                autoLabel={t.colorAuto}
+                whiteLabel={t.colorWhite}
+                blackLabel={t.colorBlack}
+              />
+            </View>
+
+            {/* Category */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.categoryLabel}
+              </Text>
+              <View style={styles.optionWrap}>
+                {CATEGORY_KEYS.map((key) => {
+                  const active = category === key;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => setCategory(key)}
+                      style={[
+                        styles.softTag,
+                        {
+                          backgroundColor: active ? theme.badgeBg : 'transparent',
+                          borderRadius: 999,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          fontFamily: active ? theme.fontBold : theme.fontRegular,
+                          fontWeight: theme.isBoldSans
+                            ? active
+                              ? '800'
+                              : '500'
+                            : active
+                            ? '600'
+                            : '400',
+                          color: active ? theme.badgeText : theme.textSecondary,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {getCategoryLabel(key, t)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Repeat */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.repeatLabel}
+              </Text>
+              <View style={styles.optionWrap}>
+                {repeatOptions.map((r) => {
+                  const active = repeat === r.id;
+                  return (
+                    <Pressable
+                      key={r.id}
+                      onPress={() => setRepeat(r.id)}
+                      style={[
+                        styles.softTag,
+                        {
+                          backgroundColor: active ? theme.badgeBg : 'transparent',
+                          borderRadius: 999,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          fontFamily: active ? theme.fontBold : theme.fontRegular,
+                          fontWeight: theme.isBoldSans
+                            ? active
+                              ? '800'
+                              : '500'
+                            : active
+                            ? '600'
+                            : '400',
+                          color: active ? theme.badgeText : theme.textSecondary,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {r.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Per-Event Reminder */}
+            {mode === 'countdown' ? (
+              <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+                <View style={styles.switchInline}>
+                  <View style={{ flex: 1, paddingRight: 12 }}>
+                    <Text
+                      style={{
+                        fontSize: Math.round(15 * fontScale),
+                        color: theme.text,
+                        fontFamily: theme.fontMedium,
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {t.reminderEnableRow}
+                    </Text>
+                    {!globalNotificationsEnabled ? (
+                      <Text
+                        style={{
+                          fontSize: Math.round(11 * fontScale),
+                          color: theme.textMuted,
+                          fontFamily: theme.fontRegular,
+                          marginTop: 3,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.reminderNeedGlobal}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Switch
+                    value={reminderEnabled}
+                    onValueChange={setReminderEnabled}
+                    trackColor={{ false: theme.surfaceAlt, true: theme.accent }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+
+                {reminderEnabled ? (
+                  <View style={{ gap: 12, marginTop: 4 }}>
+                    <View style={styles.reminderModeRow}>
+                      <Pressable
+                        onPress={() => setReminderMode('sameDayTime')}
+                        style={[
+                          styles.reminderModeBtn,
+                          {
+                            backgroundColor:
+                              reminderMode === 'sameDayTime'
+                                ? theme.badgeBg
+                                : theme.btnSoftBg,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: Math.round(13 * fontScale),
+                            color:
+                              reminderMode === 'sameDayTime'
+                                ? theme.badgeText
+                                : theme.textSecondary,
+                            fontFamily:
+                              reminderMode === 'sameDayTime'
+                                ? theme.fontBold
+                                : theme.fontRegular,
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {t.reminderSameDayMode}
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        onPress={() => setReminderMode('daysBefore')}
+                        style={[
+                          styles.reminderModeBtn,
+                          {
+                            backgroundColor:
+                              reminderMode === 'daysBefore'
+                                ? theme.badgeBg
+                                : theme.btnSoftBg,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: Math.round(13 * fontScale),
+                            color:
+                              reminderMode === 'daysBefore'
+                                ? theme.badgeText
+                                : theme.textSecondary,
+                            fontFamily:
+                              reminderMode === 'daysBefore'
+                                ? theme.fontBold
+                                : theme.fontRegular,
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {t.reminderDaysBeforeMode}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    {reminderMode === 'sameDayTime' ? (
+                      <TimeWheelPicker
+                        valueHHmm={reminderTime}
+                        onChangeHHmm={setReminderTime}
+                        theme={theme}
+                        fontScale={fontScale}
+                        hapticsEnabled={hapticsEnabled}
+                      />
+                    ) : (
+                      <View style={styles.daysInputRow}>
+                        <Text
+                          style={{
+                            fontSize: Math.round(14 * fontScale),
+                            color: theme.textSecondary,
+                            fontFamily: theme.fontRegular,
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {t.reminderDaysInputLabel}
+                        </Text>
+                        <View
+                          style={[
+                            styles.daysStepper,
+                            { backgroundColor: theme.surfaceAlt },
+                          ]}
+                        >
+                          <Pressable
+                            onPress={() => {
+                              const cur = Math.max(
+                                1,
+                                (parseInt(reminderDaysText, 10) || 1) - 1
+                              );
+                              setReminderDaysText(String(cur));
+                            }}
+                            hitSlop={8}
+                            style={styles.stepBtn}
+                          >
+                            <Ionicons
+                              name="remove"
+                              size={15}
+                              color={theme.textSecondary}
+                            />
+                          </Pressable>
+                          <TextInput
+                            value={reminderDaysText}
+                            onChangeText={(txt) =>
+                              setReminderDaysText(txt.replace(/[^0-9]/g, ''))
+                            }
+                            keyboardType="number-pad"
+                            maxLength={3}
+                            multiline={false}
+                            scrollEnabled={false}
+                            numberOfLines={1}
+                            placeholder="1"
+                            placeholderTextColor={theme.textMuted}
+                            style={[
+                              styles.daysNumBox,
+                              {
+                                color: theme.text,
+                                fontFamily: theme.fontBold,
+                                fontSize: Math.round(16 * fontScale),
+                              },
+                            ]}
+                          />
+                          <Pressable
+                            onPress={() => {
+                              const cur = Math.min(
+                                365,
+                                (parseInt(reminderDaysText, 10) || 0) + 1
+                              );
+                              setReminderDaysText(String(cur));
+                            }}
+                            hitSlop={8}
+                            style={styles.stepBtn}
+                          >
+                            <Ionicons
+                              name="add"
+                              size={15}
+                              color={theme.textSecondary}
+                            />
+                          </Pressable>
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: Math.round(14 * fontScale),
+                            color: theme.textSecondary,
+                            fontFamily: theme.fontRegular,
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {t.reminderDaysUnit}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
+            {/* Note */}
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                placeholder={t.notePlaceholder}
+                placeholderTextColor={theme.textMuted}
+                multiline
+                style={[
+                  styles.noteInput,
+                  {
+                    color: theme.text,
+                    fontFamily: theme.fontRegular,
+                    fontSize: Math.round(14 * fontScale),
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Pin toggle */}
+            <View style={styles.switchRow}>
+              <Text
+                style={{
+                  fontSize: Math.round(15 * fontScale),
+                  color: theme.text,
+                  fontFamily: theme.fontMedium,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.pinToTop}
+              </Text>
+              <Switch
+                value={pinned}
+                onValueChange={setPinned}
+                trackColor={{ false: theme.surfaceAlt, true: theme.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            {initialEvent && onDelete ? (
+              <Pressable
+                onPress={() =>
+                  Alert.alert(t.deleteConfirmTitle, t.deleteConfirmMsg, [
+                    { text: t.cancel, style: 'cancel' },
+                    {
+                      text: t.delete,
+                      style: 'destructive',
+                      onPress: () => {
+                        onDelete(initialEvent.id);
+                        onClose();
+                      },
+                    },
+                  ])
+                }
+                style={[
+                  styles.compactDangerPill,
+                  { backgroundColor: theme.btnDangerBg },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: theme.btnDangerText,
+                    fontSize: Math.round(13 * fontScale),
+                    fontFamily: theme.fontBold,
+                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    includeFontPadding: false,
+                  }}
+                >
+                  {t.delete}
+                </Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  handleWrap: {
+    alignItems: 'center',
+    paddingBottom: 8,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  circleBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googlePillBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: { paddingHorizontal: 22, paddingTop: 10 },
+  titleInput: {
     paddingVertical: 14,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: { fontSize: 16, fontWeight: '700' },
-  headerAction: { fontSize: 15 },
-  scrollBody: { padding: 18, gap: 10 },
-  segmented: {
+  rowSection: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  optionRow: {
     flexDirection: 'row',
-    padding: 4,
-    borderWidth: 1,
+    gap: 24,
   },
-  segItem: {
-    flex: 1,
-    paddingVertical: 9,
-    alignItems: 'center',
+  textOption: {
+    paddingBottom: 6,
   },
-  segText: { fontSize: 12, fontWeight: '700' },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 8,
-    marginBottom: 2,
-    letterSpacing: 0.4,
-  },
-  miniLabel: { fontSize: 11, marginBottom: 4 },
-  emojiRow: { gap: 8, paddingVertical: 4 },
-  emojiChip: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  input: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 15,
-    marginBottom: 6,
-  },
-  textarea: {
-    minHeight: 78,
-    textAlignVertical: 'top',
-  },
-  rowTwo: {
-    flexDirection: 'row',
+  fieldBlock: {
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     gap: 10,
+  },
+  fieldHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  inlineBtn: {
-    paddingHorizontal: 14,
-    height: 44,
+  photoRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+    gap: 14,
   },
-  chipWrap: {
+  photoThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 8,
+  },
+  photoBtns: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  uploadPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  optionWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderWidth: 1,
+  softTag: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
   },
-  chipText: { fontSize: 12, fontWeight: '600' },
-  swatchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  swatchAuto: {
-    paddingHorizontal: 10,
-    height: 28,
-    borderRadius: 99,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 99,
-  },
-  milestoneRow: {
+  switchInline: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
+  },
+  reminderModeRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  reminderModeBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daysInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 6,
+  },
+  daysStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 999,
+    height: 40,
+    paddingHorizontal: 6,
+  },
+  stepBtn: {
+    width: 30,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daysNumBox: {
+    width: 44,
+    height: 38,
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
+  },
+  noteInput: {
+    minHeight: 60,
+    textAlignVertical: 'top',
+    lineHeight: 22,
   },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 14,
-    borderWidth: 1,
-    marginTop: 4,
+    paddingVertical: 14,
   },
-  switchTitle: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
-    borderWidth: 1,
+  compactDangerPill: {
+    alignSelf: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 9,
+    borderRadius: 999,
     marginTop: 12,
   },
 });

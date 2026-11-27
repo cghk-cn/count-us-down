@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ImageBackground,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,93 +8,140 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { CountdownEvent, LanguageCode } from '../types';
+import { MinimalTheme } from '../theme/styles';
 import {
-  AppSettings,
-  Category,
-  CountdownEvent,
-  DisplayUnit,
-  LayoutMode,
-} from '../types';
-import { hexToRgba, ResolvedTheme } from '../theme/presets';
-import { computeCountdownMetrics, getYearProgress } from '../utils/dateEngine';
-import { CountdownCard } from '../components/CountdownCard';
+  formatLocalizedDate,
+  getCategoryLabel,
+  Translations,
+} from '../i18n/translations';
+import { CATEGORY_KEYS } from '../data/seedData';
+import { computeCountdown } from '../utils/dateEngine';
 
 interface CountdownScreenProps {
   events: CountdownEvent[];
-  categories: Category[];
-  settings: AppSettings;
-  theme: ResolvedTheme;
-  now: Date;
+  theme: MinimalTheme;
+  fontScale: number;
+  t: Translations;
+  lang: LanguageCode;
   onSelectEvent: (event: CountdownEvent) => void;
   onAddEvent: () => void;
-  onCycleEventUnit: (eventId: string) => void;
-  onChangeLayout: (layout: LayoutMode) => void;
 }
-
-type FilterMode = 'all' | 'upcoming' | 'countup';
 
 export const CountdownScreen: React.FC<CountdownScreenProps> = ({
   events,
-  categories,
-  settings,
   theme,
-  now,
+  fontScale,
+  t,
+  lang,
   onSelectEvent,
   onAddEvent,
-  onCycleEventUnit,
-  onChangeLayout,
 }) => {
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
-  const [filterMode, setFilterMode] = useState<FilterMode>('all');
-
-  const categoryMap = useMemo(() => {
-    const map: Record<string, Category> = {};
-    categories.forEach((c) => {
-      map[c.id] = c;
-    });
-    return map;
-  }, [categories]);
-
-  const yearProgress = useMemo(() => getYearProgress(now), [now]);
+  const [selectedCat, setSelectedCat] = useState<string>('all');
 
   const pinnedHero = useMemo(
-    () => events.find((e) => e.pinned) || null,
+    () => events.find((e) => e.pinned) || events[0] || null,
     [events]
   );
 
-  const filteredEvents = useMemo(() => {
-    const list = events.filter((e) => {
-      if (pinnedHero && e.id === pinnedHero.id && selectedCategoryId === 'all' && filterMode === 'all') {
-        return false;
-      }
-      if (selectedCategoryId !== 'all' && e.categoryId !== selectedCategoryId) {
-        return false;
-      }
-      if (filterMode === 'upcoming' && e.mode !== 'countdown') return false;
-      if (filterMode === 'countup' && e.mode !== 'countup') return false;
-      return true;
-    });
+  const listEvents = useMemo(() => {
+    return events
+      .filter((e) => {
+        if (selectedCat === 'all' && pinnedHero && e.id === pinnedHero.id) {
+          return false;
+        }
+        if (selectedCat !== 'all' && e.category !== selectedCat) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ma = computeCountdown(a);
+        const mb = computeCountdown(b);
+        return ma.absDays - mb.absDays;
+      });
+  }, [events, selectedCat, pinnedHero]);
 
-    return list.sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      const ma = computeCountdownMetrics(a, now);
-      const mb = computeCountdownMetrics(b, now);
-      return ma.absDays - mb.absDays;
-    });
-  }, [events, pinnedHero, selectedCategoryId, filterMode, now]);
+  const heroMetrics = pinnedHero ? computeCountdown(pinnedHero) : null;
+  const heroIsPast =
+    pinnedHero && heroMetrics
+      ? pinnedHero.mode === 'countup' || heroMetrics.isPast
+      : false;
 
-  const nextLayout = (): LayoutMode => {
-    if (settings.layoutMode === 'cards') return 'grid';
-    if (settings.layoutMode === 'grid') return 'timeline';
-    return 'cards';
+  const renderHeroContent = () => {
+    if (!pinnedHero || !heroMetrics) return null;
+    const hasPhoto = Boolean(pinnedHero.backgroundImageUri);
+    const titleColor = hasPhoto ? '#FFFFFF' : theme.textSecondary;
+    const numColor = hasPhoto ? '#FFFFFF' : theme.text;
+    const dateColor = hasPhoto ? 'rgba(255,255,255,0.82)' : theme.textMuted;
+
+    return (
+      <View style={styles.heroContent}>
+        <View style={styles.heroTopLine}>
+          <Text
+            style={{
+              fontSize: Math.round(15 * fontScale),
+              color: titleColor,
+              fontFamily: theme.fontMedium,
+              fontWeight: theme.isBoldSans ? '700' : '500',
+              flex: 1,
+              paddingRight: 12,
+            }}
+            numberOfLines={1}
+          >
+            {heroMetrics.isToday
+              ? `${pinnedHero.title} · ${t.todayLabel}`
+              : heroIsPast
+              ? `${pinnedHero.title} ${t.daysPassedPrefix}`
+              : `${t.daysLeftPrefix} ${pinnedHero.title}`}
+          </Text>
+          <Ionicons
+            name="share-outline"
+            size={17}
+            color={hasPhoto ? '#FFFFFF' : theme.textMuted}
+          />
+        </View>
+
+        <View style={styles.heroNumRow}>
+          <Text
+            style={{
+              fontSize: Math.round(64 * fontScale),
+              lineHeight: Math.round(72 * fontScale),
+              color: numColor,
+              fontFamily: theme.fontBold,
+              fontWeight: theme.isBoldSans ? '900' : '700',
+              letterSpacing: -2,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {heroMetrics.absDays}
+          </Text>
+          <Text
+            style={{
+              fontSize: Math.round(15 * fontScale),
+              color: hasPhoto ? '#FFFFFF' : theme.accent,
+              fontFamily: theme.fontMedium,
+              fontWeight: theme.isBoldSans ? '800' : '600',
+            }}
+          >
+            {heroMetrics.absDays === 1 ? t.dayUnit : t.daysUnit}
+          </Text>
+        </View>
+
+        <Text
+          style={{
+            fontSize: Math.round(12 * fontScale),
+            color: dateColor,
+            fontFamily: theme.fontRegular,
+            letterSpacing: 0.3,
+          }}
+        >
+          {t.targetDateLabel} ·{' '}
+          {formatLocalizedDate(heroMetrics.effectiveDateStr, lang)}
+        </Text>
+      </View>
+    );
   };
-
-  const layoutIcon =
-    settings.layoutMode === 'cards'
-      ? 'albums-outline'
-      : settings.layoutMode === 'grid'
-      ? 'grid-outline'
-      : 'git-commit-outline';
 
   return (
     <ScrollView
@@ -101,402 +149,321 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={[styles.brandKicker, { color: theme.accent }]}>
-            COUNT US DOWN
-          </Text>
-          <Text
-            style={[
-              styles.headerTitle,
-              { color: theme.text, fontFamily: theme.headingFont },
-            ]}
-          >
-            {settings.userDisplayName || '我的倒數日'}
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => onChangeLayout(nextLayout())}
-            style={[
-              styles.iconBtn,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
-          >
-            <Ionicons name={layoutIcon} size={18} color={theme.textSecondary} />
-          </Pressable>
-          <Pressable
-            onPress={onAddEvent}
-            style={[
-              styles.addPill,
-              {
-                backgroundColor: theme.accent,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
-          >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.addPillText}>新增</Text>
-          </Pressable>
-        </View>
+      {/* Minimal Header */}
+      <View style={styles.header}>
+        <Text
+          style={{
+            fontSize: Math.round(22 * fontScale),
+            color: theme.text,
+            fontFamily: theme.fontBold,
+            fontWeight: theme.isBoldSans ? '900' : '600',
+            letterSpacing: 0.4,
+          }}
+        >
+          {t.appName}
+        </Text>
+        <Pressable
+          onPress={onAddEvent}
+          hitSlop={10}
+          style={[styles.addBtn, { backgroundColor: theme.btnSoftBg }]}
+        >
+          <Ionicons name="add" size={22} color={theme.btnSoftText} />
+        </Pressable>
       </View>
 
-      {/* Year Progress Strip */}
-      {settings.showYearProgress ? (
-        <View
-          style={[
-            styles.yearCard,
+      {/* Pinned Hero */}
+      {pinnedHero && heroMetrics && selectedCat === 'all' ? (
+        <Pressable
+          onPress={() => onSelectEvent(pinnedHero)}
+          style={({ pressed }) => [
+            styles.heroBlock,
             {
               backgroundColor: theme.surface,
-              borderColor: theme.border,
-              borderRadius: theme.radiusMd,
+              borderRadius: theme.isSharp ? 2 : 12,
+              opacity: pressed ? 0.92 : 1,
+              ...(theme.useSoftShadow
+                ? {
+                    shadowColor: '#000',
+                    shadowOpacity: 0.04,
+                    shadowRadius: 16,
+                    shadowOffset: { width: 0, height: 6 },
+                    elevation: 2,
+                  }
+                : {}),
             },
           ]}
         >
-          <View style={styles.yearTopRow}>
-            <Text style={[styles.yearLabel, { color: theme.textSecondary }]}>
-              {yearProgress.year} 年度進度
-            </Text>
-            <Text
-              style={[
-                styles.yearStats,
-                {
-                  color: theme.text,
-                  fontFamily: theme.numeralFont,
-                  fontVariant: ['tabular-nums'],
-                },
-              ]}
+          {pinnedHero.backgroundImageUri ? (
+            <ImageBackground
+              source={{ uri: pinnedHero.backgroundImageUri }}
+              style={{ width: '100%' }}
+              resizeMode="cover"
             >
-              {yearProgress.percent}% · 剩 {yearProgress.remainingDays} 天
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.yearTrack,
-              { backgroundColor: hexToRgba(theme.accent, 0.16) },
-            ]}
-          >
-            <View
-              style={[
-                styles.yearFill,
-                {
-                  width: `${yearProgress.percent}%`,
-                  backgroundColor: theme.accent,
-                },
-              ]}
-            />
-          </View>
-        </View>
+              <View style={styles.heroScrim}>{renderHeroContent()}</View>
+            </ImageBackground>
+          ) : (
+            renderHeroContent()
+          )}
+        </Pressable>
       ) : null}
 
-      {/* Pinned Hero Card */}
-      {pinnedHero && selectedCategoryId === 'all' && filterMode === 'all' ? (
-        <CountdownCard
-          event={pinnedHero}
-          category={categoryMap[pinnedHero.categoryId]}
-          theme={theme}
-          now={now}
-          variant="hero"
-          showLiveSeconds={settings.showLiveSeconds}
-          onPress={() => onSelectEvent(pinnedHero)}
-          onCycleUnit={() => onCycleEventUnit(pinnedHero.id)}
-        />
-      ) : null}
-
-      {/* Category Filter Pills */}
+      {/* Minimal Underline Category Strip */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
+        nestedScrollEnabled
+        contentContainerStyle={[
+          styles.catBar,
+          { borderBottomColor: theme.hairline },
+        ]}
       >
-        <Pressable
-          onPress={() => setSelectedCategoryId('all')}
-          style={[
-            styles.filterPill,
-            {
-              backgroundColor:
-                selectedCategoryId === 'all' ? theme.accent : theme.surface,
-              borderColor:
-                selectedCategoryId === 'all' ? theme.accent : theme.border,
-              borderRadius: theme.radiusPill,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.filterPillText,
-              {
-                color:
-                  selectedCategoryId === 'all' ? '#FFFFFF' : theme.textSecondary,
-              },
-            ]}
-          >
-            全部 ({events.length})
-          </Text>
-        </Pressable>
-
-        {categories.map((cat) => {
-          const active = selectedCategoryId === cat.id;
+        {(['all', ...CATEGORY_KEYS] as const).map((cat) => {
+          const active = selectedCat === cat;
+          const label =
+            cat === 'all' ? t.allCategory : getCategoryLabel(cat, t);
           return (
             <Pressable
-              key={cat.id}
-              onPress={() => setSelectedCategoryId(cat.id)}
+              key={cat}
+              onPress={() => setSelectedCat(cat)}
               style={[
-                styles.filterPill,
-                {
-                  backgroundColor: active
-                    ? hexToRgba(cat.color, 0.2)
-                    : theme.surface,
-                  borderColor: active ? cat.color : theme.border,
-                  borderRadius: theme.radiusPill,
+                styles.catTab,
+                active && {
+                  borderBottomWidth: 2,
+                  borderBottomColor: theme.accent,
                 },
               ]}
             >
               <Text
-                style={[
-                  styles.filterPillText,
-                  { color: active ? cat.color : theme.textSecondary },
-                ]}
+                style={{
+                  fontSize: Math.round(14 * fontScale),
+                  color: active ? theme.text : theme.textMuted,
+                  fontFamily: active ? theme.fontBold : theme.fontRegular,
+                  fontWeight: theme.isBoldSans
+                    ? active
+                      ? '800'
+                      : '500'
+                    : active
+                    ? '600'
+                    : '400',
+                }}
               >
-                {cat.emoji} {cat.name}
+                {label}
               </Text>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      {/* Mode Sub-filter */}
-      <View style={styles.subHeaderRow}>
-        <View style={styles.subFilterGroup}>
-          {(
-            [
-              { id: 'all', label: '全部模式' },
-              { id: 'upcoming', label: '倒數日' },
-              { id: 'countup', label: '正數日' },
-            ] as const
-          ).map((m) => {
-            const active = filterMode === m.id;
+      {/* Clean Days-Matter List */}
+      {events.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <Text
+            style={{
+              fontSize: Math.round(14 * fontScale),
+              color: theme.textMuted,
+              fontFamily: theme.fontRegular,
+            }}
+          >
+            {t.emptyCountdown}
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.listWrap}>
+          {listEvents.map((ev) => {
+            const m = computeCountdown(ev);
+            const isCountup = ev.mode === 'countup' || m.isPast;
+            const unitBg = isCountup ? theme.countupBg : theme.badgeBg;
+            const unitText = isCountup ? theme.countupText : theme.badgeText;
+
             return (
               <Pressable
-                key={m.id}
-                onPress={() => setFilterMode(m.id)}
-                style={[
-                  styles.miniPill,
+                key={ev.id}
+                onPress={() => onSelectEvent(ev)}
+                style={({ pressed }) => [
+                  styles.rowItem,
                   {
-                    backgroundColor: active ? theme.accentSoft : 'transparent',
-                    borderRadius: theme.radiusPill,
+                    backgroundColor: theme.useSoftShadow
+                      ? theme.surface
+                      : 'transparent',
+                    borderBottomWidth: theme.useSoftShadow
+                      ? 0
+                      : StyleSheet.hairlineWidth,
+                    borderBottomColor: theme.hairline,
+                    borderRadius: theme.useSoftShadow ? 10 : 0,
+                    marginBottom: theme.useSoftShadow ? 10 : 0,
+                    paddingHorizontal: theme.useSoftShadow ? 16 : 2,
+                    opacity: pressed ? 0.72 : 1,
+                    ...(theme.useSoftShadow
+                      ? {
+                          shadowColor: '#000',
+                          shadowOpacity: 0.03,
+                          shadowRadius: 10,
+                          shadowOffset: { width: 0, height: 4 },
+                          elevation: 1,
+                        }
+                      : {}),
                   },
                 ]}
               >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: active ? '700' : '500',
-                    color: active ? theme.accent : theme.textMuted,
-                  }}
-                >
-                  {m.label}
-                </Text>
+                <View style={styles.rowLeft}>
+                  <View style={styles.rowTitleLine}>
+                    <Text
+                      style={{
+                        fontSize: Math.round(16 * fontScale),
+                        color: theme.text,
+                        fontFamily: theme.fontMedium,
+                        fontWeight: theme.isBoldSans ? '700' : '500',
+                        flexShrink: 1,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {ev.title}
+                    </Text>
+                    {ev.reminderEnabled ? (
+                      <Ionicons
+                        name="notifications-outline"
+                        size={13}
+                        color={theme.accent}
+                      />
+                    ) : null}
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: Math.round(12 * fontScale),
+                      color: theme.textMuted,
+                      fontFamily: theme.fontRegular,
+                    }}
+                  >
+                    {formatLocalizedDate(m.effectiveDateStr, lang)}
+                  </Text>
+                </View>
+
+                <View style={styles.rowRight}>
+                  <Text
+                    style={{
+                      fontSize: Math.round(23 * fontScale),
+                      color: theme.text,
+                      fontFamily: theme.fontBold,
+                      fontWeight: theme.isBoldSans ? '800' : '600',
+                      letterSpacing: -0.5,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                  >
+                    {m.absDays}
+                  </Text>
+                  <View
+                    style={[
+                      styles.unitChip,
+                      {
+                        backgroundColor: unitBg,
+                        borderRadius: theme.isSharp ? 2 : 5,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: Math.round(11 * fontScale),
+                        color: unitText,
+                        fontFamily: theme.fontMedium,
+                        fontWeight: theme.isBoldSans ? '800' : '600',
+                      }}
+                    >
+                      {m.absDays === 1 ? t.dayUnit : t.daysUnit}
+                    </Text>
+                  </View>
+                </View>
               </Pressable>
             );
           })}
         </View>
-        <Text style={{ fontSize: 11, color: theme.textMuted }}>
-          {filteredEvents.length} 項
-        </Text>
-      </View>
-
-      {/* Events List */}
-      {filteredEvents.length === 0 ? (
-        <View
-          style={[
-            styles.emptyBox,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-              borderRadius: theme.radiusMd,
-            },
-          ]}
-        >
-          <Ionicons name="calendar-outline" size={28} color={theme.textMuted} />
-          <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-            這個分類目前還沒有事件
-          </Text>
-          <Pressable
-            onPress={onAddEvent}
-            style={[
-              styles.emptyBtn,
-              {
-                backgroundColor: theme.accentSoft,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
-          >
-            <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 13 }}>
-              + 新增第一個倒數日
-            </Text>
-          </Pressable>
-        </View>
-      ) : settings.layoutMode === 'grid' ? (
-        <View style={styles.gridContainer}>
-          {filteredEvents.map((ev) => (
-            <CountdownCard
-              key={ev.id}
-              event={ev}
-              category={categoryMap[ev.categoryId]}
-              theme={theme}
-              now={now}
-              variant="grid"
-              onPress={() => onSelectEvent(ev)}
-            />
-          ))}
-        </View>
-      ) : (
-        <View style={{ gap: settings.layoutMode === 'timeline' ? 0 : 12 }}>
-          {filteredEvents.map((ev) => (
-            <CountdownCard
-              key={ev.id}
-              event={ev}
-              category={categoryMap[ev.categoryId]}
-              theme={theme}
-              now={now}
-              variant={settings.layoutMode}
-              onPress={() => onSelectEvent(ev)}
-            />
-          ))}
-        </View>
       )}
 
-      <View style={{ height: 32 }} />
+      <View style={{ height: 44 }} />
     </ScrollView>
   );
 };
 
-export const UNIT_CYCLE_ORDER: DisplayUnit[] = [
-  'days',
-  'workdays',
-  'weeks',
-  'months',
-  'percent',
-  'hms',
-];
-
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    gap: 14,
+    paddingHorizontal: 22,
+    paddingTop: 14,
   },
-  headerRow: {
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 20,
   },
-  brandKicker: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    marginBottom: 2,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconBtn: {
-    width: 38,
-    height: 38,
+  addBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
-  addPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    height: 38,
-  },
-  addPillText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  yearCard: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderWidth: 1,
-    gap: 7,
-  },
-  yearTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  yearLabel: { fontSize: 12, fontWeight: '600' },
-  yearStats: { fontSize: 12, fontWeight: '700' },
-  yearTrack: {
-    height: 5,
-    borderRadius: 99,
+  heroBlock: {
     overflow: 'hidden',
+    marginBottom: 24,
   },
-  yearFill: {
-    height: '100%',
-    borderRadius: 99,
+  heroScrim: {
+    backgroundColor: 'rgba(0,0,0,0.42)',
   },
-  filterRow: {
-    gap: 8,
-    paddingVertical: 2,
+  heroContent: {
+    paddingVertical: 26,
+    paddingHorizontal: 22,
   },
-  filterPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderWidth: 1,
-  },
-  filterPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  subHeaderRow: {
+  heroTopLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: -2,
   },
-  subFilterGroup: {
+  heroNumRow: {
     flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  catBar: {
+    gap: 22,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginBottom: 14,
+  },
+  catTab: {
+    paddingBottom: 10,
+  },
+  listWrap: {
+    marginTop: 2,
+  },
+  rowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+  },
+  rowLeft: {
+    flex: 1,
+    paddingRight: 16,
     gap: 4,
   },
-  miniPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  gridContainer: {
+  rowTitleLine: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 12,
-  },
-  emptyBox: {
-    padding: 32,
     alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
+    gap: 6,
   },
-  emptyText: { fontSize: 14 },
-  emptyBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    marginTop: 4,
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  unitChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    minWidth: 32,
+    alignItems: 'center',
+  },
+  emptyWrap: {
+    paddingVertical: 60,
+    alignItems: 'center',
   },
 });

@@ -1,113 +1,176 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  BackHandler,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
+import { NotoSerifSC_400Regular } from '@expo-google-fonts/noto-serif-sc/400Regular';
+import { NotoSerifSC_700Bold } from '@expo-google-fonts/noto-serif-sc/700Bold';
 import {
   AppSettings,
-  Category,
   CountdownEvent,
   DailyNote,
-  LayoutMode,
   TabKey,
 } from './src/types';
-import {
-  createSeedEvents,
-  createSeedNotes,
-  DEFAULT_CATEGORIES,
-  DEFAULT_SETTINGS,
-} from './src/data/seedData';
+import { DEFAULT_SETTINGS } from './src/data/seedData';
 import {
   loadAllLocalData,
   saveAllLocalData,
-  saveCategories,
   saveEvents,
   saveNotes,
   saveSettings,
 } from './src/storage/localStore';
-import { resolveTheme } from './src/theme/presets';
-import {
-  CountdownScreen,
-  UNIT_CYCLE_ORDER,
-} from './src/screens/CountdownScreen';
+import { getFontScale, MINIMAL_THEMES } from './src/theme/styles';
+import { TRANSLATIONS } from './src/i18n/translations';
+import { syncAllEventNotifications } from './src/utils/notifications';
+import { syncDynamicAppIcon } from './src/utils/dynamicIcon';
+import { CountdownScreen } from './src/screens/CountdownScreen';
 import { DailyNotesScreen } from './src/screens/DailyNotesScreen';
-import { CalendarScreen } from './src/screens/CalendarScreen';
-import { StudioScreen } from './src/screens/StudioScreen';
-import { EventEditorModal } from './src/components/EventEditorModal';
+import { SettingsScreen } from './src/screens/SettingsScreen';
 import { EventDetailModal } from './src/components/EventDetailModal';
+import { EventEditorModal } from './src/components/EventEditorModal';
 import { NoteEditorModal } from './src/components/NoteEditorModal';
+import { NoteShareModal } from './src/components/NoteShareModal';
 
-function triggerHaptic() {
-  if (Platform.OS !== 'web') {
-    Haptics.selectionAsync().catch(() => {});
-  }
-}
+const TAB_KEYS: TabKey[] = ['countdown', 'notes', 'settings'];
 
 function MainApp() {
+  const { width } = useWindowDimensions();
+  const pagerRef = useRef<ScrollView>(null);
+
+  const [fontsLoaded] = useFonts({
+    NotoSerifSC_400Regular,
+    NotoSerifSC_700Bold,
+  });
+
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabKey>('countdown');
+  const [activeIndex, setActiveIndex] = useState<number>(0);
   const [events, setEvents] = useState<CountdownEvent[]>([]);
   const [notes, setNotes] = useState<DailyNote[]>([]);
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [now, setNow] = useState<Date>(() => new Date());
 
-  // Modals state
   const [detailEventId, setDetailEventId] = useState<string | null>(null);
   const [eventEditorOpen, setEventEditorOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CountdownEvent | null>(null);
-  const [eventDefaultDate, setEventDefaultDate] = useState<string | undefined>(
-    undefined
-  );
 
   const [noteEditorOpen, setNoteEditorOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<DailyNote | null>(null);
   const [noteDefaultDate, setNoteDefaultDate] = useState<string | undefined>(
     undefined
   );
+  const [sharingNote, setSharingNote] = useState<DailyNote | null>(null);
+
+  const tapHaptic = () => {
+    if (settings.hapticsEnabled && Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
+  };
 
   useEffect(() => {
     loadAllLocalData().then((data) => {
       setEvents(data.events);
       setNotes(data.notes);
-      setCategories(data.categories);
       setSettings(data.settings);
       setLoading(false);
     });
   }, []);
 
-  // 1-second clock for live countdown ticker
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    if (loading || !settings.autoDynamicIcon) return;
+    syncDynamicAppIcon(new Date().getDate());
 
-  const theme = useMemo(() => resolveTheme(settings), [settings]);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        syncDynamicAppIcon(new Date().getDate());
+      }
+    });
+    return () => sub.remove();
+  }, [loading, settings.autoDynamicIcon]);
+
+  useEffect(() => {
+    if (loading) return;
+    syncAllEventNotifications(
+      events,
+      settings.notificationsEnabled,
+      settings.language
+    ).catch(() => {});
+  }, [loading, events, settings.notificationsEnabled, settings.language]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (sharingNote) {
+        setSharingNote(null);
+        return true;
+      }
+      if (eventEditorOpen) {
+        setEventEditorOpen(false);
+        return true;
+      }
+      if (noteEditorOpen) {
+        setNoteEditorOpen(false);
+        return true;
+      }
+      if (detailEventId) {
+        setDetailEventId(null);
+        return true;
+      }
+      if (activeIndex !== 0) {
+        goToTab(0);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [sharingNote, eventEditorOpen, noteEditorOpen, detailEventId, activeIndex]);
+
+  const theme = useMemo(
+    () => MINIMAL_THEMES[settings.themeId] ?? MINIMAL_THEMES.japanese,
+    [settings.themeId]
+  );
+
+  const fontScale = useMemo(
+    () => getFontScale(settings.fontSize),
+    [settings.fontSize]
+  );
+
+  const t = useMemo(
+    () => TRANSLATIONS[settings.language] ?? TRANSLATIONS['zh-HK'],
+    [settings.language]
+  );
 
   const detailEvent = useMemo(
     () => events.find((e) => e.id === detailEventId) || null,
     [events, detailEventId]
   );
 
-  const detailCategory = useMemo(
-    () =>
-      detailEvent
-        ? categories.find((c) => c.id === detailEvent.categoryId)
-        : undefined,
-    [detailEvent, categories]
-  );
+  const goToTab = (idx: number) => {
+    tapHaptic();
+    setActiveIndex(idx);
+    pagerRef.current?.scrollTo({ x: idx * width, animated: true });
+  };
 
-  // Handlers
+  const handlePagerEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / Math.max(width, 1));
+    if (idx >= 0 && idx < TAB_KEYS.length && idx !== activeIndex) {
+      tapHaptic();
+      setActiveIndex(idx);
+    }
+  };
+
   const updateEvents = (updater: (prev: CountdownEvent[]) => CountdownEvent[]) => {
     setEvents((prev) => {
       const next = updater(prev);
@@ -125,7 +188,7 @@ function MainApp() {
   };
 
   const handleSaveEvent = (saved: CountdownEvent) => {
-    triggerHaptic();
+    tapHaptic();
     updateEvents((prev) => {
       const cleaned = saved.pinned
         ? prev.map((e) => (e.id === saved.id ? e : { ...e, pinned: false }))
@@ -138,13 +201,13 @@ function MainApp() {
   };
 
   const handleDeleteEvent = (id: string) => {
-    triggerHaptic();
+    tapHaptic();
     setDetailEventId(null);
     updateEvents((prev) => prev.filter((e) => e.id !== id));
   };
 
   const handleTogglePinEvent = (id: string) => {
-    triggerHaptic();
+    tapHaptic();
     updateEvents((prev) => {
       const target = prev.find((e) => e.id === id);
       const nextPinned = !target?.pinned;
@@ -158,36 +221,8 @@ function MainApp() {
     });
   };
 
-  const handleToggleMilestone = (eventId: string, milestoneId: string) => {
-    triggerHaptic();
-    updateEvents((prev) =>
-      prev.map((e) =>
-        e.id === eventId
-          ? {
-              ...e,
-              milestones: e.milestones.map((m) =>
-                m.id === milestoneId ? { ...m, done: !m.done } : m
-              ),
-            }
-          : e
-      )
-    );
-  };
-
-  const handleCycleEventUnit = (eventId: string) => {
-    triggerHaptic();
-    updateEvents((prev) =>
-      prev.map((e) => {
-        if (e.id !== eventId) return e;
-        const idx = UNIT_CYCLE_ORDER.indexOf(e.displayUnit);
-        const nextUnit = UNIT_CYCLE_ORDER[(idx + 1) % UNIT_CYCLE_ORDER.length];
-        return { ...e, displayUnit: nextUnit };
-      })
-    );
-  };
-
   const handleSaveNote = (saved: DailyNote) => {
-    triggerHaptic();
+    tapHaptic();
     updateNotes((prev) => {
       const exists = prev.some((n) => n.id === saved.id);
       return exists
@@ -197,46 +232,31 @@ function MainApp() {
   };
 
   const handleQuickCreateNote = (dateYMD: string, text: string) => {
-    triggerHaptic();
+    tapHaptic();
     const nowIso = new Date().toISOString();
-    const quick: DailyNote = {
-      id: `note-${Date.now()}`,
-      date: dateYMD,
-      title: text.length > 22 ? `${text.slice(0, 22)}...` : text,
-      content: text,
-      mood: 'focused',
-      tags: ['隨手記'],
-      checklist: [],
-      pinned: false,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    updateNotes((prev) => [quick, ...prev]);
+    updateNotes((prev) => [
+      {
+        id: `note-${Date.now()}`,
+        date: dateYMD,
+        content: text,
+        pinned: false,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      ...prev,
+    ]);
   };
 
   const handleDeleteNote = (id: string) => {
-    triggerHaptic();
+    tapHaptic();
     updateNotes((prev) => prev.filter((n) => n.id !== id));
   };
 
-  const handleToggleNoteChecklist = (noteId: string, itemId: string) => {
-    triggerHaptic();
-    updateNotes((prev) =>
-      prev.map((n) =>
-        n.id === noteId
-          ? {
-              ...n,
-              checklist: n.checklist.map((c) =>
-                c.id === itemId ? { ...c, done: !c.done } : c
-              ),
-              updatedAt: new Date().toISOString(),
-            }
-          : n
-      )
-    );
-  };
-
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    const nextHaptics = patch.hapticsEnabled ?? settings.hapticsEnabled;
+    if (nextHaptics && Platform.OS !== 'web') {
+      Haptics.selectionAsync().catch(() => {});
+    }
     setSettings((prev) => {
       const next = { ...prev, ...patch };
       saveSettings(next).catch(() => {});
@@ -244,61 +264,29 @@ function MainApp() {
     });
   };
 
-  const handleChangeLayout = (layoutMode: LayoutMode) => {
-    triggerHaptic();
-    handleUpdateSettings({ layoutMode });
-  };
-
-  const handleAddCategory = (cat: Category) => {
-    triggerHaptic();
-    setCategories((prev) => {
-      const next = [...prev, cat];
-      saveCategories(next).catch(() => {});
-      return next;
-    });
-  };
-
-  const handleDeleteCategory = (id: string) => {
-    triggerHaptic();
-    setCategories((prev) => {
-      const next = prev.filter((c) => c.id !== id);
-      saveCategories(next).catch(() => {});
-      return next;
-    });
-  };
-
   const handleRestoreBackup = (data: {
     events: CountdownEvent[];
     notes: DailyNote[];
-    categories: Category[];
     settings: AppSettings;
   }) => {
     setEvents(data.events);
     setNotes(data.notes);
-    setCategories(data.categories);
     setSettings(data.settings);
     saveAllLocalData(data).catch(() => {});
   };
 
-  const handleResetSampleData = () => {
-    const fresh = {
-      events: createSeedEvents(),
-      notes: createSeedNotes(),
-      categories: DEFAULT_CATEGORIES,
-      settings: DEFAULT_SETTINGS,
-    };
-    handleRestoreBackup(fresh);
+  const handleClearAllData = () => {
+    handleRestoreBackup({
+      events: [],
+      notes: [],
+      settings,
+    });
   };
 
-  if (loading) {
+  if (loading || !fontsLoaded) {
     return (
-      <View
-        style={[
-          styles.loadingWrap,
-          { backgroundColor: theme.bg },
-        ]}
-      >
-        <ActivityIndicator color={theme.accent} size="large" />
+      <View style={[styles.loadingWrap, { backgroundColor: theme.bg }]}>
+        <ActivityIndicator color={theme.accent} />
       </View>
     );
   }
@@ -311,27 +299,21 @@ function MainApp() {
   }[] = [
     {
       key: 'countdown',
-      label: '倒數',
-      icon: 'hourglass-outline',
-      activeIcon: 'hourglass',
+      label: t.tabCountdown,
+      icon: 'calendar-clear-outline',
+      activeIcon: 'calendar-clear',
     },
     {
       key: 'notes',
-      label: '便條',
-      icon: 'document-text-outline',
-      activeIcon: 'document-text',
+      label: t.tabNotes,
+      icon: 'create-outline',
+      activeIcon: 'create',
     },
     {
-      key: 'calendar',
-      label: '日曆',
-      icon: 'calendar-outline',
-      activeIcon: 'calendar',
-    },
-    {
-      key: 'studio',
-      label: '自定義',
-      icon: 'color-palette-outline',
-      activeIcon: 'color-palette',
+      key: 'settings',
+      label: t.tabSettings,
+      icon: 'options-outline',
+      activeIcon: 'options',
     },
   ];
 
@@ -342,31 +324,38 @@ function MainApp() {
     >
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
 
-      <View style={styles.content}>
-        {activeTab === 'countdown' ? (
+      <ScrollView
+        ref={pagerRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={handlePagerEnd}
+        scrollEventThrottle={16}
+        style={{ flex: 1 }}
+      >
+        <View style={{ width, flex: 1 }}>
           <CountdownScreen
             events={events}
-            categories={categories}
-            settings={settings}
             theme={theme}
-            now={now}
+            fontScale={fontScale}
+            t={t}
+            lang={settings.language}
             onSelectEvent={(ev) => setDetailEventId(ev.id)}
             onAddEvent={() => {
               setEditingEvent(null);
-              setEventDefaultDate(undefined);
               setEventEditorOpen(true);
             }}
-            onCycleEventUnit={handleCycleEventUnit}
-            onChangeLayout={handleChangeLayout}
           />
-        ) : null}
+        </View>
 
-        {activeTab === 'notes' ? (
+        <View style={{ width, flex: 1 }}>
           <DailyNotesScreen
             notes={notes}
-            events={events}
-            settings={settings}
             theme={theme}
+            fontScale={fontScale}
+            hapticsEnabled={settings.hapticsEnabled}
+            t={t}
+            lang={settings.language}
             onAddNote={(dateYMD) => {
               setEditingNote(null);
               setNoteDefaultDate(dateYMD);
@@ -378,79 +367,43 @@ function MainApp() {
               setNoteDefaultDate(note.date);
               setNoteEditorOpen(true);
             }}
-            onToggleChecklistItem={handleToggleNoteChecklist}
+            onShareNote={(note) => setSharingNote(note)}
           />
-        ) : null}
+        </View>
 
-        {activeTab === 'calendar' ? (
-          <CalendarScreen
-            events={events}
-            notes={notes}
+        <View style={{ width, flex: 1 }}>
+          <SettingsScreen
             settings={settings}
-            theme={theme}
-            onSelectEvent={(ev) => setDetailEventId(ev.id)}
-            onSelectNote={(note) => {
-              setEditingNote(note);
-              setNoteDefaultDate(note.date);
-              setNoteEditorOpen(true);
-            }}
-            onAddEventForDate={(ymd) => {
-              setEditingEvent(null);
-              setEventDefaultDate(ymd);
-              setEventEditorOpen(true);
-            }}
-            onAddNoteForDate={(ymd) => {
-              setEditingNote(null);
-              setNoteDefaultDate(ymd);
-              setNoteEditorOpen(true);
-            }}
-          />
-        ) : null}
-
-        {activeTab === 'studio' ? (
-          <StudioScreen
-            settings={settings}
-            categories={categories}
             events={events}
             notes={notes}
             theme={theme}
+            fontScale={fontScale}
+            t={t}
             onUpdateSettings={handleUpdateSettings}
-            onAddCategory={handleAddCategory}
-            onDeleteCategory={handleDeleteCategory}
             onRestoreBackup={handleRestoreBackup}
-            onResetSampleData={handleResetSampleData}
+            onClearAllData={handleClearAllData}
           />
-        ) : null}
-      </View>
+        </View>
+      </ScrollView>
 
-      {/* Bottom Tab Bar */}
       <SafeAreaView
         edges={['bottom']}
         style={[
           styles.tabBarWrap,
           {
-            backgroundColor: theme.surface,
-            borderTopColor: theme.border,
+            backgroundColor: theme.bg,
+            borderTopColor: theme.hairline,
           },
         ]}
       >
         <View style={styles.tabBar}>
-          {tabs.map((tab) => {
-            const active = activeTab === tab.key;
+          {tabs.map((tab, idx) => {
+            const active = activeIndex === idx;
             return (
               <Pressable
                 key={tab.key}
-                onPress={() => {
-                  triggerHaptic();
-                  setActiveTab(tab.key);
-                }}
-                style={[
-                  styles.tabItem,
-                  active && {
-                    backgroundColor: theme.accentSoft,
-                    borderRadius: theme.radiusPill,
-                  },
-                ]}
+                onPress={() => goToTab(idx)}
+                style={styles.tabItem}
               >
                 <Ionicons
                   name={active ? tab.activeIcon : tab.icon}
@@ -458,13 +411,19 @@ function MainApp() {
                   color={active ? theme.accent : theme.textMuted}
                 />
                 <Text
-                  style={[
-                    styles.tabLabel,
-                    {
-                      color: active ? theme.accent : theme.textMuted,
-                      fontWeight: active ? '700' : '500',
-                    },
-                  ]}
+                  style={{
+                    fontSize: Math.round(11 * fontScale),
+                    color: active ? theme.accent : theme.textMuted,
+                    fontFamily: active ? theme.fontBold : theme.fontRegular,
+                    fontWeight: theme.isBoldSans
+                      ? active
+                        ? '800'
+                        : '500'
+                      : active
+                      ? '600'
+                      : '400',
+                    includeFontPadding: false,
+                  }}
                 >
                   {tab.label}
                 </Text>
@@ -474,13 +433,13 @@ function MainApp() {
         </View>
       </SafeAreaView>
 
-      {/* Modals */}
       <EventDetailModal
         visible={Boolean(detailEvent)}
         event={detailEvent}
-        category={detailCategory}
         theme={theme}
-        now={now}
+        fontScale={fontScale}
+        t={t}
+        lang={settings.language}
         onClose={() => setDetailEventId(null)}
         onEdit={() => {
           if (!detailEvent) return;
@@ -492,17 +451,16 @@ function MainApp() {
         onTogglePin={() => {
           if (detailEvent) handleTogglePinEvent(detailEvent.id);
         }}
-        onToggleMilestone={(msId) => {
-          if (detailEvent) handleToggleMilestone(detailEvent.id, msId);
-        }}
       />
 
       <EventEditorModal
         visible={eventEditorOpen}
         initialEvent={editingEvent}
-        defaultDate={eventDefaultDate}
-        categories={categories}
+        globalNotificationsEnabled={settings.notificationsEnabled}
+        hapticsEnabled={settings.hapticsEnabled}
         theme={theme}
+        fontScale={fontScale}
+        t={t}
         onClose={() => setEventEditorOpen(false)}
         onSave={handleSaveEvent}
         onDelete={handleDeleteEvent}
@@ -512,11 +470,24 @@ function MainApp() {
         visible={noteEditorOpen}
         initialNote={editingNote}
         defaultDate={noteDefaultDate}
-        showPrompt={settings.dailyPromptEnabled}
+        hapticsEnabled={settings.hapticsEnabled}
         theme={theme}
+        fontScale={fontScale}
+        t={t}
         onClose={() => setNoteEditorOpen(false)}
         onSave={handleSaveNote}
         onDelete={handleDeleteNote}
+        onShare={(note) => setSharingNote(note)}
+      />
+
+      <NoteShareModal
+        visible={Boolean(sharingNote)}
+        note={sharingNote}
+        theme={theme}
+        fontScale={fontScale}
+        t={t}
+        lang={settings.language}
+        onClose={() => setSharingNote(null)}
       />
     </SafeAreaView>
   );
@@ -537,25 +508,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  content: { flex: 1 },
   tabBarWrap: {
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   tabBar: {
     flexDirection: 'row',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 6,
+    paddingVertical: 10,
   },
   tabItem: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-  },
-  tabLabel: {
-    fontSize: 12,
+    gap: 3,
   },
 });

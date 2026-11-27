@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -12,577 +14,414 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { DailyNote, NoteCheckItem, NoteMood } from '../types';
-import {
-  ACCENT_SWATCHES,
-  hexToRgba,
-  MOOD_META,
-  ResolvedTheme,
-} from '../theme/presets';
-import { getDailyPrompt, todayYMD } from '../utils/dateEngine';
+import { DailyNote } from '../types';
+import { MinimalTheme } from '../theme/styles';
+import { Translations } from '../i18n/translations';
+import { todayYMD } from '../utils/dateEngine';
+import { DateWheelPicker } from './DateWheelPicker';
 
 interface NoteEditorModalProps {
   visible: boolean;
   initialNote?: DailyNote | null;
   defaultDate?: string;
-  showPrompt: boolean;
-  theme: ResolvedTheme;
+  hapticsEnabled: boolean;
+  theme: MinimalTheme;
+  fontScale: number;
+  t: Translations;
   onClose: () => void;
   onSave: (note: DailyNote) => void;
   onDelete?: (id: string) => void;
+  onShare?: (note: DailyNote) => void;
 }
-
-const SUGGESTED_TAGS = ['日常', '靈感', '待辦', '探店', '運動', '閱讀', '心情'];
 
 export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
   visible,
   initialNote,
   defaultDate,
-  showPrompt,
+  hapticsEnabled,
   theme,
+  fontScale,
+  t,
   onClose,
   onSave,
   onDelete,
+  onShare,
 }) => {
+  const insets = useSafeAreaInsets();
   const [date, setDate] = useState(defaultDate || todayYMD());
+  const [showWheel, setShowWheel] = useState(false);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [mood, setMood] = useState<NoteMood>('focused');
-  const [tags, setTags] = useState<string[]>([]);
-  const [customTag, setCustomTag] = useState('');
-  const [checklist, setChecklist] = useState<NoteCheckItem[]>([]);
-  const [newCheckText, setNewCheckText] = useState('');
   const [pinned, setPinned] = useState(false);
-  const [colorAccent, setColorAccent] = useState<string>('');
+
+  const translateY = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!visible) return;
+    translateY.setValue(0);
+    setShowWheel(false);
     if (initialNote) {
       setDate(initialNote.date);
-      setTitle(initialNote.title);
+      setTitle(initialNote.title || '');
       setContent(initialNote.content);
-      setMood(initialNote.mood);
-      setTags(initialNote.tags || []);
-      setChecklist(initialNote.checklist || []);
       setPinned(initialNote.pinned);
-      setColorAccent(initialNote.colorAccent || '');
     } else {
       setDate(defaultDate || todayYMD());
       setTitle('');
       setContent('');
-      setMood('focused');
-      setTags(['日常']);
-      setChecklist([]);
       setPinned(false);
-      setColorAccent('');
     }
-    setCustomTag('');
-    setNewCheckText('');
-  }, [visible, initialNote, defaultDate]);
+  }, [visible, initialNote, defaultDate, translateY]);
 
-  const toggleTag = (t: string) => {
-    setTags((prev) =>
-      prev.includes(t) ? prev.filter((item) => item !== t) : [...prev, t]
-    );
-  };
-
-  const addCustomTag = () => {
-    const clean = customTag.trim();
-    if (!clean) return;
-    if (!tags.includes(clean)) setTags((prev) => [...prev, clean]);
-    setCustomTag('');
-  };
-
-  const addCheckItem = () => {
-    const clean = newCheckText.trim();
-    if (!clean) return;
-    setChecklist((prev) => [
-      ...prev,
-      { id: `chk-${Date.now()}-${Math.random()}`, text: clean, done: false },
-    ]);
-    setNewCheckText('');
-  };
+  const headerPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) translateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 80 || g.vy > 0.6) {
+          Animated.timing(translateY, {
+            toValue: 400,
+            duration: 160,
+            useNativeDriver: true,
+          }).start(() => onClose());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   const handleSave = () => {
-    if (!title.trim() && !content.trim() && checklist.length === 0) {
-      Alert.alert('便條內容是空的', '至少寫一句話、標題或一項清單再儲存喔。');
+    if (!title.trim() && !content.trim()) {
+      Alert.alert(t.noteEmptyAlert);
       return;
     }
     const nowIso = new Date().toISOString();
-    const note: DailyNote = {
+    onSave({
       id: initialNote?.id || `note-${Date.now()}`,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : todayYMD(),
-      title: title.trim() || `${date} 隨手記`,
+      date,
+      title: title.trim() || undefined,
       content: content.trim(),
-      mood,
-      tags,
-      checklist,
       pinned,
-      colorAccent: colorAccent || undefined,
       createdAt: initialNote?.createdAt || nowIso,
       updatedAt: nowIso,
-    };
-    onSave(note);
+    });
     onClose();
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.container, { backgroundColor: theme.bg }]}
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+    >
+      <Animated.View
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.bg,
+            paddingTop: Math.max(insets.top, 20) + 10,
+            transform: [{ translateY }],
+          },
+        ]}
       >
-        <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={[styles.headerAction, { color: theme.textSecondary }]}>
-              取消
-            </Text>
-          </Pressable>
-          <Text style={[styles.headerTitle, { color: theme.text }]}>
-            {initialNote ? '編輯每日便條' : '寫一張便條'}
-          </Text>
-          <Pressable onPress={handleSave} hitSlop={10}>
-            <Text
-              style={[
-                styles.headerAction,
-                { color: theme.accent, fontWeight: '700' },
-              ]}
-            >
-              儲存
-            </Text>
-          </Pressable>
-        </View>
-
-        <ScrollView
-          contentContainerStyle={styles.scrollBody}
-          keyboardShouldPersistTaps="handled"
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1 }}
         >
-          {/* Date */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            日期與狀態
-          </Text>
-          <TextInput
-            value={date}
-            onChangeText={setDate}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-                fontFamily: theme.numeralFont,
-              },
-            ]}
-          />
+          <View {...headerPan.panHandlers}>
+            <View style={styles.handleWrap}>
+              <View style={[styles.handle, { backgroundColor: theme.hairline }]} />
+            </View>
+            <View style={[styles.header, { borderBottomColor: theme.hairline }]}>
+              <Pressable
+                onPress={onClose}
+                hitSlop={10}
+                style={[styles.circleBackBtn, { backgroundColor: theme.btnSoftBg }]}
+              >
+                <Ionicons name="chevron-back" size={18} color={theme.btnSoftText} />
+              </Pressable>
 
-          {/* Mood pills */}
-          <View style={styles.chipWrap}>
-            {(Object.keys(MOOD_META) as NoteMood[]).map((mKey) => {
-              const meta = MOOD_META[mKey];
-              const active = mood === mKey;
-              return (
+              <Text
+                style={{
+                  fontSize: Math.round(15 * fontScale),
+                  color: theme.text,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  includeFontPadding: false,
+                }}
+              >
+                {initialNote ? t.editNote : t.addNote}
+              </Text>
+
+              <View style={styles.rightActions}>
+                {initialNote && onShare ? (
+                  <Pressable
+                    onPress={() => {
+                      const draft: DailyNote = {
+                        ...initialNote,
+                        date,
+                        title: title.trim() || undefined,
+                        content: content.trim(),
+                        pinned,
+                      };
+                      onClose();
+                      onShare(draft);
+                    }}
+                    hitSlop={8}
+                    style={[styles.circleBackBtn, { backgroundColor: theme.btnSoftBg }]}
+                  >
+                    <Ionicons
+                      name="share-outline"
+                      size={17}
+                      color={theme.btnSoftText}
+                    />
+                  </Pressable>
+                ) : null}
+
                 <Pressable
-                  key={mKey}
-                  onPress={() => setMood(mKey)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active
-                        ? hexToRgba(meta.color, 0.2)
-                        : theme.surface,
-                      borderColor: active ? meta.color : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
+                  onPress={handleSave}
+                  hitSlop={8}
+                  style={[styles.googlePillBtn, { backgroundColor: theme.btnSaveBg }]}
                 >
                   <Text
                     style={{
-                      fontSize: 12,
-                      fontWeight: '600',
-                      color: active ? meta.color : theme.textSecondary,
+                      fontSize: Math.round(13 * fontScale),
+                      color: theme.btnSaveText,
+                      fontFamily: theme.fontBold,
+                      fontWeight: theme.isBoldSans ? '800' : '600',
+                      includeFontPadding: false,
                     }}
                   >
-                    {meta.emoji} {meta.label}
+                    {t.save}
                   </Text>
                 </Pressable>
-              );
-            })}
+              </View>
+            </View>
           </View>
 
-          {/* Title & Body */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            便條內容
-          </Text>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder="標題（選填，留空將自動以日期命名）"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-                fontWeight: '700',
-              },
+          <ScrollView
+            contentContainerStyle={[
+              styles.body,
+              { paddingBottom: Math.max(insets.bottom, 24) + 32 },
             ]}
-          />
-          <TextInput
-            value={content}
-            onChangeText={setContent}
-            placeholder={
-              showPrompt ? getDailyPrompt(date) : '寫下今天的想法、靈感或生活紀錄...'
-            }
-            placeholderTextColor={theme.textMuted}
-            multiline
-            numberOfLines={5}
-            style={[
-              styles.input,
-              styles.textarea,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.text,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          />
+            keyboardShouldPersistTaps="handled"
+          >
+            <Pressable
+              onPress={() => setShowWheel((v) => !v)}
+              style={[styles.dateRow, { borderBottomColor: theme.hairline }]}
+            >
+              <Text
+                style={{
+                  fontSize: Math.round(13 * fontScale),
+                  color: theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.dateLabel}
+              </Text>
+              <Text
+                style={{
+                  fontSize: Math.round(14 * fontScale),
+                  color: theme.accent,
+                  fontFamily: theme.fontMedium,
+                  fontWeight: theme.isBoldSans ? '700' : '600',
+                  fontVariant: ['tabular-nums'],
+                  includeFontPadding: false,
+                }}
+              >
+                {date}
+              </Text>
+            </Pressable>
 
-          {/* Mini checklist inside note */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            今日小清單（可勾選）
-          </Text>
-          <View style={styles.rowTwo}>
+            {showWheel ? (
+              <View
+                style={[styles.wheelBox, { borderBottomColor: theme.hairline }]}
+              >
+                <DateWheelPicker
+                  valueYMD={date}
+                  onChangeYMD={setDate}
+                  theme={theme}
+                  fontScale={fontScale}
+                  hapticsEnabled={hapticsEnabled}
+                  yearSuffix={t.yearSuffix}
+                  monthSuffix={t.monthSuffix}
+                  daySuffix={t.daySuffix}
+                />
+              </View>
+            ) : null}
+
             <TextInput
-              value={newCheckText}
-              onChangeText={setNewCheckText}
-              placeholder="新增一項今日小任務..."
+              value={title}
+              onChangeText={setTitle}
+              placeholder={t.noteTitlePlaceholder}
               placeholderTextColor={theme.textMuted}
-              onSubmitEditing={addCheckItem}
               style={[
-                styles.input,
+                styles.titleInput,
                 {
-                  flex: 1,
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
                   color: theme.text,
-                  borderRadius: theme.radiusSm,
-                  marginBottom: 0,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontSize: Math.round(20 * fontScale),
                 },
               ]}
             />
-            <Pressable
-              onPress={addCheckItem}
+            <TextInput
+              value={content}
+              onChangeText={setContent}
+              placeholder={t.noteBodyPlaceholder}
+              placeholderTextColor={theme.textMuted}
+              multiline
               style={[
-                styles.addBtn,
+                styles.bodyInput,
                 {
-                  backgroundColor: theme.accent,
-                  borderRadius: theme.radiusSm,
+                  color: theme.text,
+                  fontFamily: theme.fontRegular,
+                  fontSize: Math.round(15 * fontScale),
+                  lineHeight: Math.round(25 * fontScale),
                 },
               ]}
-            >
-              <Ionicons name="add" size={18} color="#FFFFFF" />
-            </Pressable>
-          </View>
+            />
 
-          {checklist.map((item) => (
-            <View
-              key={item.id}
-              style={[
-                styles.checkRow,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
+            <View style={[styles.switchRow, { borderTopColor: theme.hairline }]}>
+              <Text
+                style={{
+                  fontSize: Math.round(15 * fontScale),
+                  color: theme.text,
+                  fontFamily: theme.fontMedium,
+                  includeFontPadding: false,
+                }}
+              >
+                {t.pinToTop}
+              </Text>
+              <Switch
+                value={pinned}
+                onValueChange={setPinned}
+                trackColor={{ false: theme.surfaceAlt, true: theme.accent }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            {initialNote && onDelete ? (
               <Pressable
                 onPress={() =>
-                  setChecklist((prev) =>
-                    prev.map((c) =>
-                      c.id === item.id ? { ...c, done: !c.done } : c
-                    )
-                  )
+                  Alert.alert(t.deleteConfirmTitle, t.deleteConfirmMsg, [
+                    { text: t.cancel, style: 'cancel' },
+                    {
+                      text: t.delete,
+                      style: 'destructive',
+                      onPress: () => {
+                        onDelete(initialNote.id);
+                        onClose();
+                      },
+                    },
+                  ])
                 }
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}
+                style={[
+                  styles.compactDangerPill,
+                  { backgroundColor: theme.btnDangerBg },
+                ]}
               >
-                <Ionicons
-                  name={item.done ? 'checkbox' : 'square-outline'}
-                  size={18}
-                  color={item.done ? theme.success : theme.textMuted}
-                />
                 <Text
                   style={{
-                    color: item.done ? theme.textMuted : theme.text,
-                    textDecorationLine: item.done ? 'line-through' : 'none',
-                    fontSize: 14,
+                    color: theme.btnDangerText,
+                    fontSize: Math.round(13 * fontScale),
+                    fontFamily: theme.fontBold,
+                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    includeFontPadding: false,
                   }}
                 >
-                  {item.text}
+                  {t.delete}
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={() =>
-                  setChecklist((prev) => prev.filter((c) => c.id !== item.id))
-                }
-              >
-                <Ionicons name="close" size={16} color={theme.textMuted} />
-              </Pressable>
-            </View>
-          ))}
-
-          {/* Tags */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            標籤
-          </Text>
-          <View style={styles.chipWrap}>
-            {Array.from(new Set([...SUGGESTED_TAGS, ...tags])).map((t) => {
-              const active = tags.includes(t);
-              return (
-                <Pressable
-                  key={t}
-                  onPress={() => toggleTag(t)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.accentSoft : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: theme.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: '600',
-                      color: active ? theme.accent : theme.textSecondary,
-                    }}
-                  >
-                    #{t}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={[styles.rowTwo, { marginTop: 4 }]}>
-            <TextInput
-              value={customTag}
-              onChangeText={setCustomTag}
-              placeholder="自訂新標籤..."
-              placeholderTextColor={theme.textMuted}
-              onSubmitEditing={addCustomTag}
-              style={[
-                styles.input,
-                {
-                  flex: 1,
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  color: theme.text,
-                  borderRadius: theme.radiusSm,
-                  marginBottom: 0,
-                },
-              ]}
-            />
-            <Pressable
-              onPress={addCustomTag}
-              style={[
-                styles.addBtn,
-                {
-                  backgroundColor: theme.surface,
-                  borderWidth: 1,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
-              <Text style={{ color: theme.accent, fontWeight: '700', fontSize: 12 }}>
-                加入
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Left bar accent color */}
-          <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-            便條色標
-          </Text>
-          <View style={styles.swatchRow}>
-            <Pressable
-              onPress={() => setColorAccent('')}
-              style={[
-                styles.swatchAuto,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: colorAccent === '' ? theme.accent : theme.border,
-                },
-              ]}
-            >
-              <Text style={{ color: theme.textSecondary, fontSize: 11 }}>
-                跟隨心情
-              </Text>
-            </Pressable>
-            {ACCENT_SWATCHES.slice(0, 7).map((sw) => (
-              <Pressable
-                key={sw.hex}
-                onPress={() => setColorAccent(sw.hex)}
-                style={[
-                  styles.swatchCircle,
-                  {
-                    backgroundColor: sw.hex,
-                    borderWidth: colorAccent === sw.hex ? 2.5 : 0,
-                    borderColor: '#FFFFFF',
-                  },
-                ]}
-              />
-            ))}
-          </View>
-
-          <View
-            style={[
-              styles.switchRow,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: theme.radiusSm,
-              },
-            ]}
-          >
-            <Text style={{ color: theme.text, fontSize: 14, fontWeight: '600' }}>
-              置頂這張便條
-            </Text>
-            <Switch
-              value={pinned}
-              onValueChange={setPinned}
-              trackColor={{ false: theme.borderStrong, true: theme.accent }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-
-          {initialNote && onDelete ? (
-            <Pressable
-              onPress={() => {
-                Alert.alert('刪除便條', '確定要刪除這張便條嗎？', [
-                  { text: '取消', style: 'cancel' },
-                  {
-                    text: '刪除',
-                    style: 'destructive',
-                    onPress: () => {
-                      onDelete(initialNote.id);
-                      onClose();
-                    },
-                  },
-                ]);
-              }}
-              style={[
-                styles.deleteBtn,
-                {
-                  borderColor: hexToRgba(theme.danger, 0.4),
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
-              <Ionicons name="trash-outline" size={16} color={theme.danger} />
-              <Text style={{ color: theme.danger, fontWeight: '600' }}>
-                刪除此便條
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <View style={{ height: 40 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  handleWrap: {
+    alignItems: 'center',
+    paddingBottom: 8,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: { fontSize: 16, fontWeight: '700' },
-  headerAction: { fontSize: 15 },
-  scrollBody: { padding: 18, gap: 10 },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 8,
-    marginBottom: 2,
+  rightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  input: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 15,
-    marginBottom: 4,
+  circleBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  textarea: {
-    minHeight: 118,
-    textAlignVertical: 'top',
-    lineHeight: 22,
-  },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
+  googlePillBtn: {
+    paddingHorizontal: 16,
     paddingVertical: 7,
-    borderWidth: 1,
-  },
-  rowTwo: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  addBtn: {
-    paddingHorizontal: 14,
-    height: 44,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkRow: {
+  body: { paddingHorizontal: 22, paddingTop: 10 },
+  dateRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  wheelBox: {
     paddingVertical: 10,
-    borderWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  swatchRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    alignItems: 'center',
+  titleInput: {
+    paddingTop: 18,
+    paddingBottom: 10,
   },
-  swatchAuto: {
-    paddingHorizontal: 10,
-    height: 28,
-    borderRadius: 99,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  bodyInput: {
+    minHeight: 180,
+    textAlignVertical: 'top',
+    paddingBottom: 20,
   },
-  swatchCircle: { width: 26, height: 26, borderRadius: 99 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 14,
-    borderWidth: 1,
-    marginTop: 4,
+    paddingVertical: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
-    borderWidth: 1,
-    marginTop: 10,
+  compactDangerPill: {
+    alignSelf: 'center',
+    paddingHorizontal: 28,
+    paddingVertical: 9,
+    borderRadius: 999,
+    marginTop: 12,
   },
 });

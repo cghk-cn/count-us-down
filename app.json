@@ -4,10 +4,11 @@
     "slug": "count-us-down",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/day-icons/day01.png",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#0B0E14"
+      "backgroundColor": "#F7F5F0"
     },
     "ios": {
       "supportsTablet": true,
@@ -19,11 +20,77 @@
     "android": {
       "package": "com.wongty.countusdown",
       "adaptiveIcon": {
-        "backgroundColor": "#0B0E14"
+        "foregroundImage": "./assets/day-icons-android/day01.png",
+        "backgroundColor": "#FFFFFF"
       }
     },
     "web": {
       "bundler": "metro"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允許存取相簿以選擇倒數日背景圖片"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "sounds": []
+        }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          { "name": "Day1", "ios": "./assets/day-icons/day01.png", "android": { "foregroundImage": "./assets/day-icons-android/day01.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day2", "ios": "./assets/day-icons/day02.png", "android": { "foregroundImage": "./assets/day-icons-android/day02.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day3", "ios": "./assets/day-icons/day03.png", "android": { "foregroundImage": "./assets/day-icons-android/day03.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day4", "ios": "./assets/day-icons/day04.png", "android": { "foregroundImage": "./assets/day-icons-android/day04.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day5", "ios": "./assets/day-icons/day05.png", "android": { "foregroundImage": "./assets/day-icons-android/day05.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day6", "ios": "./assets/day-icons/day06.png", "android": { "foregroundImage": "./assets/day-icons-android/day06.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day7", "ios": "./assets/day-icons/day07.png", "android": { "foregroundImage": "./assets/day-icons-android/day07.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day8", "ios": "./assets/day-icons/day08.png", "android": { "foregroundImage": "./assets/day-icons-android/day08.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day9", "ios": "./assets/day-icons/day09.png", "android": { "foregroundImage": "./assets/day-icons-android/day09.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day10", "ios": "./assets/day-icons/day10.png", "android": { "foregroundImage": "./assets/day-icons-android/day10.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day11", "ios": "./assets/day-icons/day11.png", "android": { "foregroundImage": "./assets/day-icons-android/day11.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day12", "ios": "./assets/day-icons/day12.png", "android": { "foregroundImage": "./assets/day-icons-android/day12.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day13", "ios": "./assets/day-icons/day13.png", "android": { "foregroundImage": "./assets/day-icons-android/day13.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day14", "ios": "./assets/day-icons/day14.png", "android": { "foregroundImage": "./assets/day-icons-android/day14.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day15", "ios": "./assets/day-icons/day15.png", "android": { "foregroundImage": "./assets/day-icons-android/day15.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day16", "ios": "./assets/day-icons/day16.png", "android": { "foregroundImage": "./assets/day-icons-android/day16.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day17", "ios": "./assets/day-icons/day17.png", "android": { "foregroundImage": "./assets/day-icons-android/day17.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day18", "ios": "./assets/day-icons/day18.png", "android": { "foregroundImage": "./assets/day-icons-android/day18.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day19", "ios": "./assets/day-icons/day19.png", "android": { "foregroundImage": "./assets/day-icons-android/day19.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day20", "ios": "./assets/day-icons/day20.png", "android": { "foregroundImage": "./assets/day-icons-android/day20.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day21", "ios": "./assets/day-icons/day21.png", "android": { "foregroundImage": "./assets/day-icons-android/day21.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day22", "ios": "./assets/day-icons/day22.png", "android": { "foregroundImage": "./assets/day-icons-android/day22.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day23", "ios": "./assets/day-icons/day23.png", "android": { "foregroundImage": "./assets/day-icons-android/day23.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day24", "ios": "./assets/day-icons/day24.png", "android": { "foregroundImage": "./assets/day-icons-android/day24.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day25", "ios": "./assets/day-icons/day25.png", "android": { "foregroundImage": "./assets/day-icons-android/day25.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day26", "ios": "./assets/day-icons/day26.png", "android": { "foregroundImage": "./assets/day-icons-android/day26.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day27", "ios": "./assets/day-icons/day27.png", "android": { "foregroundImage": "./assets/day-icons-android/day27.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day28", "ios": "./assets/day-icons/day28.png", "android": { "foregroundImage": "./assets/day-icons-android/day28.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day29", "ios": "./assets/day-icons/day29.png", "android": { "foregroundImage": "./assets/day-icons-android/day29.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day30", "ios": "./assets/day-icons/day30.png", "android": { "foregroundImage": "./assets/day-icons-android/day30.png", "backgroundColor": "#FFFFFF" } },
+          { "name": "Day31", "ios": "./assets/day-icons/day31.png", "android": { "foregroundImage": "./assets/day-icons-android/day31.png", "backgroundColor": "#FFFFFF" } }
+        ]
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "86cd6807-a910-4a14-ac10-83bd9a892c93"
+      }
     }
   }
 }

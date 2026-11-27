@@ -1,74 +1,79 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  AestheticThemeId,
   AppBackupPayload,
   AppSettings,
-  Category,
   CountdownEvent,
   DailyNote,
 } from '../types';
 import {
   createSeedEvents,
   createSeedNotes,
-  DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
 } from '../data/seedData';
 
 const KEYS = {
-  EVENTS: '@countusdown/events_v1',
-  NOTES: '@countusdown/notes_v1',
-  CATEGORIES: '@countusdown/categories_v1',
-  SETTINGS: '@countusdown/settings_v1',
-  INITIALIZED: '@countusdown/initialized_v1',
+  EVENTS: '@countusdown/v2_events',
+  NOTES: '@countusdown/v2_notes',
+  SETTINGS: '@countusdown/v2_settings',
+  INIT: '@countusdown/v2_init',
 };
 
 export interface LoadedState {
   events: CountdownEvent[];
   notes: DailyNote[];
-  categories: Category[];
   settings: AppSettings;
+}
+
+function normalizeThemeId(raw?: string): AestheticThemeId {
+  if (raw === 'subculture') return 'neon';
+  if (
+    raw === 'japanese' ||
+    raw === 'korean' ||
+    raw === 'freshGreen' ||
+    raw === 'neon' ||
+    raw === 'pureMono'
+  ) {
+    return raw;
+  }
+  return 'japanese';
 }
 
 export async function loadAllLocalData(): Promise<LoadedState> {
   try {
-    const initialized = await AsyncStorage.getItem(KEYS.INITIALIZED);
+    const initialized = await AsyncStorage.getItem(KEYS.INIT);
     if (!initialized) {
-      const seedEvents = createSeedEvents();
-      const seedNotes = createSeedNotes();
-      await saveAllLocalData({
-        events: seedEvents,
-        notes: seedNotes,
-        categories: DEFAULT_CATEGORIES,
-        settings: DEFAULT_SETTINGS,
-      });
-      await AsyncStorage.setItem(KEYS.INITIALIZED, 'true');
-      return {
-        events: seedEvents,
-        notes: seedNotes,
-        categories: DEFAULT_CATEGORIES,
+      const state: LoadedState = {
+        events: createSeedEvents(),
+        notes: createSeedNotes(),
         settings: DEFAULT_SETTINGS,
       };
+      await saveAllLocalData(state);
+      await AsyncStorage.setItem(KEYS.INIT, '1');
+      return state;
     }
 
-    const [rawEvents, rawNotes, rawCategories, rawSettings] = await Promise.all([
+    const [rawEvents, rawNotes, rawSettings] = await Promise.all([
       AsyncStorage.getItem(KEYS.EVENTS),
       AsyncStorage.getItem(KEYS.NOTES),
-      AsyncStorage.getItem(KEYS.CATEGORIES),
       AsyncStorage.getItem(KEYS.SETTINGS),
     ]);
+
+    const parsedSettings = rawSettings ? JSON.parse(rawSettings) : {};
 
     return {
       events: rawEvents ? JSON.parse(rawEvents) : [],
       notes: rawNotes ? JSON.parse(rawNotes) : [],
-      categories: rawCategories ? JSON.parse(rawCategories) : DEFAULT_CATEGORIES,
-      settings: rawSettings
-        ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) }
-        : DEFAULT_SETTINGS,
+      settings: {
+        ...DEFAULT_SETTINGS,
+        ...parsedSettings,
+        themeId: normalizeThemeId(parsedSettings.themeId),
+      },
     };
   } catch {
     return {
       events: createSeedEvents(),
       notes: createSeedNotes(),
-      categories: DEFAULT_CATEGORIES,
       settings: DEFAULT_SETTINGS,
     };
   }
@@ -82,10 +87,6 @@ export async function saveNotes(notes: DailyNote[]): Promise<void> {
   await AsyncStorage.setItem(KEYS.NOTES, JSON.stringify(notes));
 }
 
-export async function saveCategories(categories: Category[]): Promise<void> {
-  await AsyncStorage.setItem(KEYS.CATEGORIES, JSON.stringify(categories));
-}
-
 export async function saveSettings(settings: AppSettings): Promise<void> {
   await AsyncStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
 }
@@ -94,14 +95,13 @@ export async function saveAllLocalData(state: LoadedState): Promise<void> {
   await Promise.all([
     saveEvents(state.events),
     saveNotes(state.notes),
-    saveCategories(state.categories),
     saveSettings(state.settings),
   ]);
 }
 
 export function buildBackupJson(state: LoadedState): string {
   const payload: AppBackupPayload = {
-    version: 1,
+    version: 3,
     exportedAt: new Date().toISOString(),
     ...state,
   };
@@ -111,18 +111,16 @@ export function buildBackupJson(state: LoadedState): string {
 export function parseBackupJson(raw: string): LoadedState {
   const parsed = JSON.parse(raw) as Partial<AppBackupPayload>;
   if (!Array.isArray(parsed.events) || !Array.isArray(parsed.notes)) {
-    throw new Error('備份格式不正確：缺少 events 或 notes 陣列');
+    throw new Error('Invalid backup payload');
   }
+  const s = (parsed.settings ?? {}) as Partial<AppSettings>;
   return {
     events: parsed.events,
     notes: parsed.notes,
-    categories:
-      Array.isArray(parsed.categories) && parsed.categories.length > 0
-        ? parsed.categories
-        : DEFAULT_CATEGORIES,
     settings: {
       ...DEFAULT_SETTINGS,
-      ...(parsed.settings ?? {}),
+      ...s,
+      themeId: normalizeThemeId(s.themeId),
     },
   };
 }

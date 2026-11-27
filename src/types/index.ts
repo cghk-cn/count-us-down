@@ -1,99 +1,56 @@
+export type LanguageCode = 'zh-HK' | 'zh-CN' | 'en';
+
+export type AestheticThemeId =
+  | 'japanese'
+  | 'korean'
+  | 'freshGreen'
+  | 'neon'
+  | 'pureMono';
+
+export type FontSizePreset = 'small' | 'medium' | 'large';
+
 export type CountdownMode = 'countdown' | 'countup';
 
 export type RepeatRule = 'none' | 'weekly' | 'monthly' | 'yearly';
 
-export type DisplayUnit = 'days' | 'weeks' | 'months' | 'workdays' | 'percent' | 'hms';
-
-export type CardStylePreset = 'matte' | 'gradient' | 'outline' | 'flip';
-
-export interface Milestone {
-  id: string;
-  title: string;
-  done: boolean;
-}
+export type ReminderMode = 'sameDayTime' | 'daysBefore';
 
 export interface CountdownEvent {
   id: string;
   title: string;
-  subtitle?: string;
   targetDate: string; // YYYY-MM-DD
-  targetTime?: string; // HH:mm (optional)
-  startDate?: string; // YYYY-MM-DD (optional, for progress bar)
   mode: CountdownMode;
   repeat: RepeatRule;
-  categoryId: string;
-  emoji: string;
-  accentColor?: string;
-  gradientId?: string;
-  cardStyle?: CardStylePreset;
-  displayUnit: DisplayUnit;
+  category: string;
   pinned: boolean;
-  milestones: Milestone[];
   note?: string;
+  backgroundImageUri?: string; // Outer 1:1 frame background
+  cardBackgroundImageUri?: string; // Replaces the calendar card backdrop itself
+  textColor?: string; // Custom countdown numeral/date font color
+  reminderEnabled?: boolean;
+  reminderMode?: ReminderMode;
+  reminderTime?: string; // HH:mm for sameDayTime
+  reminderDaysBefore?: number; // integer >= 1 for daysBefore
   createdAt: string;
-}
-
-export type NoteMood =
-  | 'focused'
-  | 'calm'
-  | 'happy'
-  | 'energized'
-  | 'reflective'
-  | 'tired';
-
-export interface NoteCheckItem {
-  id: string;
-  text: string;
-  done: boolean;
 }
 
 export interface DailyNote {
   id: string;
   date: string; // YYYY-MM-DD
-  title: string;
   content: string;
-  mood: NoteMood;
-  tags: string[];
-  checklist: NoteCheckItem[];
+  title?: string;
   pinned: boolean;
-  colorAccent?: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface Category {
-  id: string;
-  name: string;
-  emoji: string;
-  color: string;
-}
-
-export type ThemePresetId =
-  | 'obsidian'
-  | 'oled'
-  | 'slate'
-  | 'forest'
-  | 'warmPaper'
-  | 'minimalLight';
-
-export type FontStyleId = 'sans' | 'mono' | 'serif';
-
-export type CornerStyleId = 'sharp' | 'balanced' | 'pill';
-
-export type LayoutMode = 'cards' | 'grid' | 'timeline';
-
 export interface AppSettings {
-  themeId: ThemePresetId;
-  accentColor: string;
-  fontStyle: FontStyleId;
-  cornerStyle: CornerStyleId;
-  layoutMode: LayoutMode;
-  showYearProgress: boolean;
-  showLiveSeconds: boolean;
-  defaultDisplayUnit: DisplayUnit;
-  weekStartsOnMonday: boolean;
-  userDisplayName: string;
-  dailyPromptEnabled: boolean;
+  language: LanguageCode;
+  themeId: AestheticThemeId;
+  fontSize: FontSizePreset;
+  notificationsEnabled: boolean;
+  hapticsEnabled: boolean;
+  autoDynamicIcon: boolean;
 }
 
 export interface AppBackupPayload {
@@ -101,8 +58,7 @@ export interface AppBackupPayload {
   exportedAt: string;
   events: CountdownEvent[];
   notes: DailyNote[];
-  categories: Category[];
   settings: AppSettings;
 }
 
-export type TabKey = 'countdown' | 'notes' | 'calendar' | 'studio';
+export type TabKey = 'countdown' | 'notes' | 'settings';

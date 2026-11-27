@@ -1,370 +1,574 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  ImageBackground,
   Modal,
+  PanResponder,
+  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
-import { Category, CountdownEvent } from '../types';
-import { hexToRgba, ResolvedTheme } from '../theme/presets';
-import {
-  computeCountdownMetrics,
-  formatReadableDate,
-  pad2,
-} from '../utils/dateEngine';
+import { CountdownEvent, LanguageCode } from '../types';
+import { MinimalTheme } from '../theme/styles';
+import { formatLocalizedDate, Translations } from '../i18n/translations';
+import { computeCountdown } from '../utils/dateEngine';
 
 interface EventDetailModalProps {
   visible: boolean;
   event: CountdownEvent | null;
-  category?: Category;
-  theme: ResolvedTheme;
-  now: Date;
+  theme: MinimalTheme;
+  fontScale: number;
+  t: Translations;
+  lang: LanguageCode;
   onClose: () => void;
   onEdit: () => void;
   onTogglePin: () => void;
-  onToggleMilestone: (milestoneId: string) => void;
 }
 
 export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   visible,
   event,
-  category,
   theme,
-  now,
+  fontScale,
+  t,
+  lang,
   onClose,
   onEdit,
   onTogglePin,
-  onToggleMilestone,
 }) => {
+  const insets = useSafeAreaInsets();
+  const squareRef = useRef<View>(null);
+  const [capturing, setCapturing] = useState(false);
+
+  const translateY = useRef(new Animated.Value(40)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      translateY.setValue(36);
+      opacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(translateY, {
+          toValue: 0,
+          useNativeDriver: true,
+          damping: 22,
+          stiffness: 220,
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [visible, translateY, opacity]);
+
+  const animateClose = () => {
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: 80,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+    ]).start(() => onClose());
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        g.dy > 14 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+      onPanResponderMove: (_, g) => {
+        if (g.dy > 0) translateY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 90 || g.vy > 0.65) {
+          animateClose();
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
   if (!event) return null;
-  const metrics = computeCountdownMetrics(event, now);
-  const accent = event.accentColor || category?.color || theme.accent;
+
+  const metrics = computeCountdown(event);
+  const isPastOrCountup = event.mode === 'countup' || metrics.isPast;
+  const headerPhrase = metrics.isToday
+    ? `${event.title} · ${t.todayLabel}`
+    : isPastOrCountup
+    ? `${event.title} ${t.daysPassedPrefix}`
+    : `${t.daysLeftPrefix} ${event.title}`;
+
+  const unitLabel = metrics.absDays === 1 ? t.dayUnit : t.daysUnit;
+  const hasCardPhoto = Boolean(event.cardBackgroundImageUri);
+
+  const mainTextColor =
+    event.textColor || (hasCardPhoto ? '#FFFFFF' : theme.posterBodyText);
+  const subTextColor =
+    event.textColor || (hasCardPhoto ? 'rgba(255,255,255,0.85)' : theme.posterSubText);
+
+  const handleShareImage = async () => {
+    if (Platform.OS === 'web') {
+      Alert.alert(t.shareNotAvailable);
+      return;
+    }
+    try {
+      setCapturing(true);
+      const uri = await captureRef(squareRef, {
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+      });
+      const available = await Sharing.isAvailableAsync();
+      if (!available) {
+        Alert.alert(t.shareNotAvailable);
+        return;
+      }
+      await Sharing.shareAsync(uri, {
+        mimeType: 'image/png',
+        UTI: 'public.png',
+        dialogTitle: event.title,
+      });
+    } catch {
+      Alert.alert(t.shareFailed);
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const posterCardContent = (
+    <>
+      <View
+        style={[
+          styles.posterHeader,
+          {
+            backgroundColor: hasCardPhoto
+              ? 'rgba(0,0,0,0.28)'
+              : theme.posterHeaderBg,
+            borderTopLeftRadius: theme.isSharp ? 2 : 12,
+            borderTopRightRadius: theme.isSharp ? 2 : 12,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.posterHeaderText,
+            {
+              color: hasCardPhoto
+                ? event.textColor || '#FFFFFF'
+                : theme.posterHeaderText,
+              fontFamily: theme.fontMedium,
+              fontWeight: theme.isBoldSans ? '800' : '600',
+              fontSize: Math.round(15 * fontScale),
+              includeFontPadding: false,
+            },
+          ]}
+          numberOfLines={2}
+        >
+          {headerPhrase}
+        </Text>
+      </View>
+
+      <View style={styles.posterCenter}>
+        <Text
+          style={[
+            styles.posterNumber,
+            {
+              color: mainTextColor,
+              fontFamily: theme.fontBold,
+              fontWeight: theme.isBoldSans ? '900' : '700',
+              fontSize: Math.round(78 * fontScale),
+              lineHeight: Math.round(88 * fontScale),
+              fontVariant: ['tabular-nums'],
+              includeFontPadding: false,
+            },
+          ]}
+          adjustsFontSizeToFit
+          numberOfLines={1}
+        >
+          {metrics.absDays}
+        </Text>
+        <Text
+          style={{
+            fontSize: Math.round(13 * fontScale),
+            color: subTextColor,
+            fontFamily: theme.fontRegular,
+            marginTop: 2,
+            letterSpacing: 1.5,
+            includeFontPadding: false,
+          }}
+        >
+          {unitLabel}
+        </Text>
+      </View>
+
+      <View
+        style={[
+          styles.posterFooter,
+          {
+            borderTopColor: hasCardPhoto
+              ? 'rgba(255,255,255,0.22)'
+              : theme.hairline,
+          },
+        ]}
+      >
+        <Text
+          style={{
+            fontSize: Math.round(11 * fontScale),
+            color: subTextColor,
+            fontFamily: theme.fontRegular,
+            includeFontPadding: false,
+          }}
+        >
+          {t.targetDateLabel} · {formatLocalizedDate(metrics.effectiveDateStr, lang)}
+        </Text>
+        {event.note ? (
+          <Text
+            style={{
+              fontSize: Math.round(11 * fontScale),
+              color: subTextColor,
+              fontFamily: theme.fontRegular,
+              textAlign: 'center',
+              marginTop: 2,
+              includeFontPadding: false,
+            }}
+            numberOfLines={2}
+          >
+            {event.note}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  );
+
+  const posterInner = hasCardPhoto && event.cardBackgroundImageUri ? (
+    <View
+      style={[
+        styles.posterCard,
+        {
+          borderRadius: theme.isSharp ? 2 : 12,
+          shadowColor: '#000',
+          shadowOpacity: 0.2,
+          shadowRadius: 20,
+          shadowOffset: { width: 0, height: 8 },
+          elevation: 6,
+        },
+      ]}
+    >
+      <ImageBackground
+        source={{ uri: event.cardBackgroundImageUri }}
+        style={{ width: '100%' }}
+        resizeMode="cover"
+      >
+        <View style={{ backgroundColor: 'rgba(0,0,0,0.2)' }}>
+          {posterCardContent}
+        </View>
+      </ImageBackground>
+    </View>
+  ) : (
+    <View
+      style={[
+        styles.posterCard,
+        {
+          backgroundColor: event.backgroundImageUri
+            ? theme.isDark
+              ? 'rgba(14,14,18,0.84)'
+              : 'rgba(255,255,255,0.88)'
+            : theme.posterBodyBg,
+          borderRadius: theme.isSharp ? 2 : 12,
+          shadowColor: '#000',
+          shadowOpacity: theme.isDark ? 0.45 : 0.1,
+          shadowRadius: 20,
+          shadowOffset: { width: 0, height: 8 },
+          elevation: 5,
+        },
+      ]}
+    >
+      {posterCardContent}
+    </View>
+  );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <View style={[styles.container, { backgroundColor: theme.bg }]}>
-        <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Ionicons name="close" size={24} color={theme.textSecondary} />
+    <Modal
+      visible={visible}
+      animationType="none"
+      transparent={false}
+      onRequestClose={animateClose}
+    >
+      <Animated.View
+        {...panResponder.panHandlers}
+        style={[
+          styles.container,
+          {
+            backgroundColor: theme.bg,
+            paddingTop: Math.max(insets.top, 20) + 12,
+            paddingBottom: Math.max(insets.bottom, 20) + 12,
+            opacity,
+            transform: [{ translateY }],
+          },
+        ]}
+      >
+        <View style={styles.handleWrap}>
+          <View style={[styles.handle, { backgroundColor: theme.hairline }]} />
+        </View>
+
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={animateClose}
+            hitSlop={10}
+            style={[styles.circleBackBtn, { backgroundColor: theme.btnSoftBg }]}
+          >
+            <Ionicons name="chevron-back" size={18} color={theme.btnSoftText} />
           </Pressable>
-          <View style={styles.headerActions}>
+          <View style={styles.topRight}>
             <Pressable
               onPress={onTogglePin}
-              style={[
-                styles.iconPill,
-                {
-                  backgroundColor: event.pinned
-                    ? hexToRgba(accent, 0.2)
-                    : theme.surface,
-                  borderColor: event.pinned ? accent : theme.border,
-                  borderRadius: theme.radiusPill,
-                },
-              ]}
+              hitSlop={8}
+              style={[styles.googlePillBtn, { backgroundColor: theme.btnSoftBg }]}
             >
-              <Ionicons
-                name={event.pinned ? 'pin' : 'pin-outline'}
-                size={15}
-                color={event.pinned ? accent : theme.textSecondary}
-              />
               <Text
                 style={{
-                  fontSize: 12,
-                  fontWeight: '600',
-                  color: event.pinned ? accent : theme.textSecondary,
+                  fontSize: Math.round(13 * fontScale),
+                  color: theme.btnSoftText,
+                  fontFamily: theme.fontMedium,
+                  fontWeight: theme.isBoldSans ? '700' : '500',
+                  includeFontPadding: false,
                 }}
               >
-                {event.pinned ? '已置頂' : '置頂'}
+                {event.pinned ? t.unpin : t.pin}
               </Text>
             </Pressable>
             <Pressable
               onPress={onEdit}
-              style={[
-                styles.iconPill,
-                {
-                  backgroundColor: theme.accent,
-                  borderColor: theme.accent,
-                  borderRadius: theme.radiusPill,
-                },
-              ]}
+              hitSlop={8}
+              style={[styles.googlePillBtn, { backgroundColor: theme.btnSaveBg }]}
             >
-              <Ionicons name="create-outline" size={15} color="#FFFFFF" />
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#FFFFFF' }}>
-                編輯
+              <Text
+                style={{
+                  fontSize: Math.round(13 * fontScale),
+                  color: theme.btnSaveText,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  includeFontPadding: false,
+                }}
+              >
+                {t.edit}
               </Text>
             </Pressable>
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={styles.body}>
-          {/* Big hero card */}
+        <View style={styles.centerStage}>
           <View
+            ref={squareRef}
+            collapsable={false}
             style={[
-              styles.heroPanel,
+              styles.squareFrame,
               {
-                backgroundColor: theme.card,
-                borderColor: hexToRgba(accent, 0.35),
-                borderRadius: theme.radiusLg,
+                backgroundColor: theme.bg,
+                borderRadius: theme.isSharp ? 2 : 14,
               },
             ]}
           >
-            <Text style={styles.bigEmoji}>{event.emoji || '🎯'}</Text>
-            <Text
-              style={[
-                styles.title,
-                { color: theme.text, fontFamily: theme.headingFont },
-              ]}
-            >
-              {event.title}
-            </Text>
-            {event.subtitle ? (
-              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                {event.subtitle}
-              </Text>
-            ) : null}
-            <Text style={[styles.dateText, { color: theme.textMuted }]}>
-              {formatReadableDate(metrics.effectiveDateStr)}
-              {event.targetTime ? ` · ${event.targetTime}` : ''}
-            </Text>
-
-            <View style={styles.bigCountWrap}>
-              <Text style={[styles.statusBadge, { color: accent }]}>
-                {metrics.statusLabel}
-              </Text>
-              <Text
-                style={[
-                  styles.bigNumber,
-                  {
-                    color: theme.text,
-                    fontFamily: theme.numeralFont,
-                    fontVariant: ['tabular-nums'],
-                  },
-                ]}
+            {event.backgroundImageUri ? (
+              <ImageBackground
+                source={{ uri: event.backgroundImageUri }}
+                style={styles.squareBgImg}
+                resizeMode="cover"
               >
-                {metrics.absDays}
-              </Text>
-              <Text style={[styles.bigUnit, { color: theme.textSecondary }]}>
-                天
-              </Text>
-            </View>
-
-            {/* Live HH:MM:SS */}
-            <View
-              style={[
-                styles.clockStrip,
-                {
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusSm,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.clockText,
-                  {
-                    color: theme.text,
-                    fontFamily: theme.numeralFont,
-                    fontVariant: ['tabular-nums'],
-                  },
-                ]}
-              >
-                {pad2(metrics.hours)} 時 : {pad2(metrics.minutes)} 分 :{' '}
-                {pad2(metrics.seconds)} 秒
-              </Text>
-            </View>
-          </View>
-
-          {/* Multi-unit breakdown */}
-          <View style={styles.statsGrid}>
-            {[
-              { label: '工作日', value: `${metrics.workdays} 天` },
-              {
-                label: '週數換算',
-                value: `${metrics.weeks} 週 ${metrics.remDaysAfterWeeks} 天`,
-              },
-              {
-                label: '月數換算',
-                value: `${metrics.months} 月 ${metrics.remDaysAfterMonths} 天`,
-              },
-              {
-                label: '時間進度',
-                value:
-                  metrics.progressPercent !== null
-                    ? `${metrics.progressPercent}%`
-                    : '未設起始日',
-              },
-            ].map((item) => (
-              <View
-                key={item.label}
-                style={[
-                  styles.statBox,
-                  {
-                    backgroundColor: theme.card,
-                    borderColor: theme.border,
-                    borderRadius: theme.radiusMd,
-                  },
-                ]}
-              >
-                <Text style={[styles.statLabel, { color: theme.textMuted }]}>
-                  {item.label}
-                </Text>
-                <Text
+                <View
                   style={[
-                    styles.statValue,
+                    styles.photoOverlay,
                     {
-                      color: theme.text,
-                      fontFamily: theme.numeralFont,
-                      fontVariant: ['tabular-nums'],
+                      backgroundColor: theme.isDark
+                        ? 'rgba(0,0,0,0.28)'
+                        : 'rgba(255,255,255,0.12)',
                     },
                   ]}
                 >
-                  {item.value}
-                </Text>
-              </View>
-            ))}
+                  {posterInner}
+                </View>
+              </ImageBackground>
+            ) : (
+              <View style={styles.squarePadding}>{posterInner}</View>
+            )}
           </View>
 
-          {/* Milestones */}
-          {event.milestones.length > 0 ? (
-            <View
-              style={[
-                styles.sectionCard,
-                {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusMd,
-                },
-              ]}
-            >
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                階段里程碑（點擊切換完成）
-              </Text>
-              {event.milestones.map((ms) => (
-                <Pressable
-                  key={ms.id}
-                  onPress={() => onToggleMilestone(ms.id)}
-                  style={[
-                    styles.milestoneItem,
-                    { borderBottomColor: theme.border },
-                  ]}
-                >
-                  <Ionicons
-                    name={ms.done ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={20}
-                    color={ms.done ? theme.success : theme.textMuted}
-                  />
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 14,
-                      color: ms.done ? theme.textMuted : theme.text,
-                      textDecorationLine: ms.done ? 'line-through' : 'none',
-                    }}
-                  >
-                    {ms.title}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
+          <Text
+            style={{
+              marginTop: 16,
+              fontSize: Math.round(12 * fontScale),
+              color: theme.textMuted,
+              fontFamily: theme.fontRegular,
+              includeFontPadding: false,
+            }}
+          >
+            {metrics.workdays} {t.workdaysMeta}
+          </Text>
+        </View>
 
-          {/* Note */}
-          {event.note ? (
-            <View
-              style={[
-                styles.sectionCard,
-                {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusMd,
-                },
-              ]}
+        <View style={styles.bottomBar}>
+          <Pressable
+            onPress={handleShareImage}
+            disabled={capturing}
+            style={({ pressed }) => [
+              styles.shareBtn,
+              {
+                backgroundColor: theme.accent,
+                borderRadius: 999,
+                opacity: pressed || capturing ? 0.85 : 1,
+              },
+            ]}
+          >
+            {capturing ? (
+              <ActivityIndicator color={theme.accentText} size="small" />
+            ) : (
+              <Ionicons
+                name="share-outline"
+                size={18}
+                color={theme.accentText}
+              />
+            )}
+            <Text
+              style={{
+                fontSize: Math.round(14 * fontScale),
+                color: theme.accentText,
+                fontFamily: theme.fontMedium,
+                fontWeight: theme.isBoldSans ? '800' : '600',
+                includeFontPadding: false,
+              }}
             >
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                事件備註
-              </Text>
-              <Text style={[styles.noteBody, { color: theme.textSecondary }]}>
-                {event.note}
-              </Text>
-            </View>
-          ) : null}
-        </ScrollView>
-      </View>
+              {t.shareCardImage}
+            </Text>
+          </Pressable>
+        </View>
+      </Animated.View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
+  container: {
+    flex: 1,
+    paddingHorizontal: 22,
+  },
+  handleWrap: {
     alignItems: 'center',
+    marginBottom: 10,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 99,
+  },
+  topBar: {
+    flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
+    alignItems: 'center',
+    marginBottom: 8,
   },
-  headerActions: { flexDirection: 'row', gap: 8 },
-  iconPill: {
+  topRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderWidth: 1,
-  },
-  body: { padding: 18, gap: 14 },
-  heroPanel: {
-    padding: 22,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  bigEmoji: { fontSize: 36, marginBottom: 8 },
-  title: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  subtitle: { fontSize: 13, marginTop: 4, textAlign: 'center' },
-  dateText: { fontSize: 12, marginTop: 6 },
-  bigCountWrap: {
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 14,
-  },
-  statusBadge: { fontSize: 12, fontWeight: '700', marginBottom: 2 },
-  bigNumber: { fontSize: 60, fontWeight: '800', letterSpacing: -2 },
-  bigUnit: { fontSize: 14, fontWeight: '600' },
-  clockStrip: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderWidth: 1,
-  },
-  clockText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.6 },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  statBox: {
-    width: '48.3%',
-    padding: 14,
-    borderWidth: 1,
-    gap: 4,
-  },
-  statLabel: { fontSize: 11, fontWeight: '600' },
-  statValue: { fontSize: 16, fontWeight: '700' },
-  sectionCard: {
-    padding: 16,
-    borderWidth: 1,
     gap: 8,
   },
-  sectionTitle: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
-  milestoneItem: {
+  circleBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googlePillBtn: {
+    paddingHorizontal: 15,
+    paddingVertical: 7,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerStage: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  squareFrame: {
+    width: '100%',
+    maxWidth: 348,
+    aspectRatio: 1,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  squareBgImg: {
+    width: '100%',
+    height: '100%',
+  },
+  photoOverlay: {
+    flex: 1,
+    padding: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  squarePadding: {
+    width: '100%',
+    height: '100%',
+    padding: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  posterCard: {
+    width: '100%',
+    overflow: 'hidden',
+  },
+  posterHeader: {
+    paddingVertical: 15,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  posterHeaderText: {
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
+  posterCenter: {
+    paddingVertical: 28,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterNumber: {
+    letterSpacing: -2.5,
+  },
+  posterFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+  },
+  bottomBar: {
+    paddingTop: 10,
+  },
+  shareBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
   },
-  noteBody: { fontSize: 14, lineHeight: 22 },
 });
