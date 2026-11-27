@@ -38,6 +38,7 @@ import { getFontScale, MINIMAL_THEMES } from './src/theme/styles';
 import { TRANSLATIONS } from './src/i18n/translations';
 import { syncAllEventNotifications } from './src/utils/notifications';
 import { syncDynamicAppIcon } from './src/utils/dynamicIcon';
+import { checkGithubUpdate, UpdateCheckResult } from './src/utils/updater';
 import { CountdownScreen } from './src/screens/CountdownScreen';
 import { DailyNotesScreen } from './src/screens/DailyNotesScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -62,8 +63,10 @@ function MainApp() {
   const [events, setEvents] = useState<CountdownEvent[]>([]);
   const [notes, setNotes] = useState<DailyNote[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
 
   const [detailEventId, setDetailEventId] = useState<string | null>(null);
+  const [returnToDetailId, setReturnToDetailId] = useState<string | null>(null);
   const [eventEditorOpen, setEventEditorOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<CountdownEvent | null>(null);
 
@@ -89,6 +92,13 @@ function MainApp() {
     });
   }, []);
 
+  // Silent GitHub release check on startup
+  useEffect(() => {
+    checkGithubUpdate()
+      .then((res) => setUpdateInfo(res))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (loading || !settings.autoDynamicIcon) return;
     syncDynamicAppIcon(new Date().getDate());
@@ -110,6 +120,14 @@ function MainApp() {
     ).catch(() => {});
   }, [loading, events, settings.notificationsEnabled, settings.language]);
 
+  const closeEventEditor = () => {
+    setEventEditorOpen(false);
+    if (returnToDetailId) {
+      setDetailEventId(returnToDetailId);
+      setReturnToDetailId(null);
+    }
+  };
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (sharingNote) {
@@ -117,7 +135,7 @@ function MainApp() {
         return true;
       }
       if (eventEditorOpen) {
-        setEventEditorOpen(false);
+        closeEventEditor();
         return true;
       }
       if (noteEditorOpen) {
@@ -135,7 +153,14 @@ function MainApp() {
       return false;
     });
     return () => sub.remove();
-  }, [sharingNote, eventEditorOpen, noteEditorOpen, detailEventId, activeIndex]);
+  }, [
+    sharingNote,
+    eventEditorOpen,
+    returnToDetailId,
+    noteEditorOpen,
+    detailEventId,
+    activeIndex,
+  ]);
 
   const theme = useMemo(
     () => MINIMAL_THEMES[settings.themeId] ?? MINIMAL_THEMES.japanese,
@@ -202,7 +227,9 @@ function MainApp() {
 
   const handleDeleteEvent = (id: string) => {
     tapHaptic();
+    setReturnToDetailId(null);
     setDetailEventId(null);
+    setEventEditorOpen(false);
     updateEvents((prev) => prev.filter((e) => e.id !== id));
   };
 
@@ -296,6 +323,7 @@ function MainApp() {
     label: string;
     icon: keyof typeof Ionicons.glyphMap;
     activeIcon: keyof typeof Ionicons.glyphMap;
+    showDot?: boolean;
   }[] = [
     {
       key: 'countdown',
@@ -314,6 +342,7 @@ function MainApp() {
       label: t.tabSettings,
       icon: 'options-outline',
       activeIcon: 'options',
+      showDot: Boolean(updateInfo?.hasUpdate),
     },
   ];
 
@@ -342,6 +371,7 @@ function MainApp() {
             lang={settings.language}
             onSelectEvent={(ev) => setDetailEventId(ev.id)}
             onAddEvent={() => {
+              setReturnToDetailId(null);
               setEditingEvent(null);
               setEventEditorOpen(true);
             }}
@@ -379,6 +409,8 @@ function MainApp() {
             theme={theme}
             fontScale={fontScale}
             t={t}
+            updateInfo={updateInfo}
+            onUpdateInfoChange={setUpdateInfo}
             onUpdateSettings={handleUpdateSettings}
             onRestoreBackup={handleRestoreBackup}
             onClearAllData={handleClearAllData}
@@ -405,11 +437,14 @@ function MainApp() {
                 onPress={() => goToTab(idx)}
                 style={styles.tabItem}
               >
-                <Ionicons
-                  name={active ? tab.activeIcon : tab.icon}
-                  size={20}
-                  color={active ? theme.accent : theme.textMuted}
-                />
+                <View style={styles.iconWrap}>
+                  <Ionicons
+                    name={active ? tab.activeIcon : tab.icon}
+                    size={20}
+                    color={active ? theme.accent : theme.textMuted}
+                  />
+                  {tab.showDot ? <View style={styles.tabRedDot} /> : null}
+                </View>
                 <Text
                   style={{
                     fontSize: Math.round(11 * fontScale),
@@ -444,6 +479,7 @@ function MainApp() {
         onEdit={() => {
           if (!detailEvent) return;
           const target = detailEvent;
+          setReturnToDetailId(target.id);
           setDetailEventId(null);
           setEditingEvent(target);
           setEventEditorOpen(true);
@@ -461,7 +497,7 @@ function MainApp() {
         theme={theme}
         fontScale={fontScale}
         t={t}
-        onClose={() => setEventEditorOpen(false)}
+        onClose={closeEventEditor}
         onSave={handleSaveEvent}
         onDelete={handleDeleteEvent}
       />
@@ -520,5 +556,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
+  },
+  iconWrap: {
+    position: 'relative',
+  },
+  tabRedDot: {
+    position: 'absolute',
+    top: -1,
+    right: -4,
+    width: 7,
+    height: 7,
+    borderRadius: 99,
+    backgroundColor: '#EF4444',
   },
 });

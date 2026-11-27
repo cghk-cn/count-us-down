@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -109,12 +110,16 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
           <View style={{ width: 34 }} />
         </View>
 
-        <View style={styles.centerStage}>
+        {/* Scrollable stage with auto-height card matching text length */}
+        <ScrollView
+          contentContainerStyle={styles.scrollStage}
+          showsVerticalScrollIndicator={false}
+        >
           <View
             ref={cardRef}
             collapsable={false}
             style={[
-              styles.squareFrame,
+              styles.autoFrame,
               {
                 backgroundColor: theme.bg,
                 borderRadius: theme.isSharp ? 2 : 14,
@@ -176,7 +181,7 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
               </Text>
             </View>
           </View>
-        </View>
+        </ScrollView>
 
         <Pressable
           onPress={handleShare}
@@ -220,6 +225,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 8,
   },
   circleBackBtn: {
     width: 34,
@@ -228,24 +234,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  centerStage: {
-    flex: 1,
+  scrollStage: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingVertical: 16,
   },
-  squareFrame: {
+  autoFrame: {
     width: '100%',
     maxWidth: 348,
-    aspectRatio: 1,
-    padding: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
+    padding: 22,
   },
   notePoster: {
     width: '100%',
-    minHeight: 220,
-    padding: 24,
-    justifyContent: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 22,
   },
   shareBtn: {
     flexDirection: 'row',
@@ -254,5 +257,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
+    marginTop: 8,
   },
 });

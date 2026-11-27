@@ -109,10 +109,9 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   if (!event) return null;
 
   const metrics = computeCountdown(event);
-  const isPastOrCountup = event.mode === 'countup' || metrics.isPast;
   const headerPhrase = metrics.isToday
     ? `${event.title} · ${t.todayLabel}`
-    : isPastOrCountup
+    : metrics.isPast
     ? `${event.title} ${t.daysPassedPrefix}`
     : `${t.daysLeftPrefix} ${event.title}`;
 

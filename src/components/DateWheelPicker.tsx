@@ -16,6 +16,8 @@ const ITEM_HEIGHT = 40;
 const VISIBLE_ITEMS = 5;
 const WHEEL_HEIGHT = ITEM_HEIGHT * VISIBLE_ITEMS;
 const PAD_HEIGHT = ITEM_HEIGHT * 2;
+const LOOP_CYCLES = 5;
+const MID_CYCLE = 2;
 
 interface WheelColumnProps {
   items: { value: number; label: string }[];
@@ -24,6 +26,7 @@ interface WheelColumnProps {
   theme: MinimalTheme;
   fontScale: number;
   hapticsEnabled: boolean;
+  loop?: boolean;
 }
 
 const WheelColumn: React.FC<WheelColumnProps> = ({
@@ -33,34 +36,67 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
   theme,
   fontScale,
   hapticsEnabled,
+  loop = false,
 }) => {
   const scrollRef = useRef<ScrollView>(null);
-  const lastIdx = useRef<number>(-1);
+  const lastVal = useRef<number | null>(null);
+  const baseLen = items.length;
 
-  const selectedIndex = Math.max(
+  const renderedItems = useMemo(() => {
+    if (!loop) return items;
+    const repeated: { value: number; label: string; key: string }[] = [];
+    for (let c = 0; c < LOOP_CYCLES; c += 1) {
+      for (let i = 0; i < baseLen; i += 1) {
+        repeated.push({
+          ...items[i],
+          key: `${c}-${items[i].value}`,
+        });
+      }
+    }
+    return repeated;
+  }, [items, loop, baseLen]);
+
+  const baseIdx = Math.max(
     0,
     items.findIndex((it) => it.value === selectedValue)
   );
 
   useEffect(() => {
-    if (lastIdx.current !== selectedIndex) {
-      lastIdx.current = selectedIndex;
+    const targetIdx = loop ? MID_CYCLE * baseLen + baseIdx : baseIdx;
+    if (lastVal.current !== selectedValue) {
+      lastVal.current = selectedValue;
       scrollRef.current?.scrollTo({
-        y: selectedIndex * ITEM_HEIGHT,
+        y: targetIdx * ITEM_HEIGHT,
         animated: false,
       });
     }
-  }, [selectedIndex, items.length]);
+  }, [selectedValue, baseIdx, baseLen, loop]);
 
   const handleEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
-    const idx = Math.max(0, Math.min(items.length - 1, Math.round(y / ITEM_HEIGHT)));
-    if (idx !== lastIdx.current) {
-      lastIdx.current = idx;
+    const rawIdx = Math.round(y / ITEM_HEIGHT);
+    const totalLen = renderedItems.length;
+    const clampedIdx = Math.max(0, Math.min(totalLen - 1, rawIdx));
+    const logicalIdx = loop ? ((clampedIdx % baseLen) + baseLen) % baseLen : clampedIdx;
+    const nextValue = items[logicalIdx].value;
+
+    // Silently re-center into middle cycle when looping
+    if (loop) {
+      const midIdx = MID_CYCLE * baseLen + logicalIdx;
+      if (clampedIdx !== midIdx) {
+        scrollRef.current?.scrollTo({
+          y: midIdx * ITEM_HEIGHT,
+          animated: false,
+        });
+      }
+    }
+
+    if (nextValue !== lastVal.current) {
+      lastVal.current = nextValue;
       if (hapticsEnabled && Platform.OS !== 'web') {
         Haptics.selectionAsync().catch(() => {});
       }
-      onChange(items[idx].value);
+      onChange(nextValue);
     }
   };
 
@@ -81,16 +117,23 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
         }}
         contentContainerStyle={{ paddingVertical: PAD_HEIGHT }}
       >
-        {items.map((item) => {
+        {renderedItems.map((item, idx) => {
           const active = item.value === selectedValue;
+          const key = 'key' in item ? (item as { key: string }).key : `${item.value}-${idx}`;
           return (
-            <View key={item.value} style={styles.itemRow}>
+            <View key={key} style={styles.itemRow}>
               <Text
                 style={{
                   fontSize: Math.round((active ? 17 : 14) * fontScale),
                   color: active ? theme.text : theme.textMuted,
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans ? (active ? '800' : '500') : active ? '600' : '400',
+                  fontWeight: theme.isBoldSans
+                    ? active
+                      ? '800'
+                      : '500'
+                    : active
+                    ? '600'
+                    : '400',
                   opacity: active ? 1 : 0.55,
                   includeFontPadding: false,
                   fontVariant: ['tabular-nums'],
@@ -184,6 +227,7 @@ export const DateWheelPicker: React.FC<DateWheelPickerProps> = ({
         theme={theme}
         fontScale={fontScale}
         hapticsEnabled={hapticsEnabled}
+        loop={false}
       />
       <WheelColumn
         items={months}
@@ -192,6 +236,7 @@ export const DateWheelPicker: React.FC<DateWheelPickerProps> = ({
         theme={theme}
         fontScale={fontScale}
         hapticsEnabled={hapticsEnabled}
+        loop={true}
       />
       <WheelColumn
         items={days}
@@ -200,6 +245,7 @@ export const DateWheelPicker: React.FC<DateWheelPickerProps> = ({
         theme={theme}
         fontScale={fontScale}
         hapticsEnabled={hapticsEnabled}
+        loop={true}
       />
     </View>
   );

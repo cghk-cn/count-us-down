@@ -20,7 +20,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import {
   CountdownEvent,
-  CountdownMode,
   ReminderMode,
   RepeatRule,
 } from '../types';
@@ -60,7 +59,6 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [targetDate, setTargetDate] = useState(todayYMD());
-  const [mode, setMode] = useState<CountdownMode>('countdown');
   const [repeat, setRepeat] = useState<RepeatRule>('none');
   const [category, setCategory] = useState<string>('life');
   const [note, setNote] = useState('');
@@ -81,7 +79,6 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     if (initialEvent) {
       setTitle(initialEvent.title);
       setTargetDate(initialEvent.targetDate);
-      setMode(initialEvent.mode);
       setRepeat(initialEvent.repeat);
       setCategory(initialEvent.category || 'life');
       setNote(initialEvent.note || '');
@@ -96,7 +93,6 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     } else {
       setTitle('');
       setTargetDate(formatYMD(addDays(new Date(), 30)));
-      setMode('countdown');
       setRepeat('none');
       setCategory('life');
       setNote('');
@@ -134,9 +130,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
     })
   ).current;
 
-  const pickCroppedImage = async (
-    target: 'outer' | 'card'
-  ) => {
+  const pickCroppedImage = async (target: 'outer' | 'card') => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(t.photoPermDenied);
@@ -168,7 +162,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       id: initialEvent?.id || `evt-${Date.now()}`,
       title: cleanTitle,
       targetDate,
-      mode,
+      mode: 'countdown',
       repeat,
       category,
       pinned,
@@ -176,7 +170,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
       backgroundImageUri,
       cardBackgroundImageUri,
       textColor,
-      reminderEnabled: mode === 'countdown' ? reminderEnabled : false,
+      reminderEnabled,
       reminderMode,
       reminderTime,
       reminderDaysBefore: parsedDays,
@@ -283,52 +277,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
               ]}
             />
 
-            {/* Mode */}
-            <View style={[styles.rowSection, { borderBottomColor: theme.hairline }]}>
-              <View style={styles.optionRow}>
-                {(
-                  [
-                    { id: 'countdown', label: t.modeCountdown },
-                    { id: 'countup', label: t.modeCountup },
-                  ] as const
-                ).map((m) => {
-                  const active = mode === m.id;
-                  return (
-                    <Pressable
-                      key={m.id}
-                      onPress={() => setMode(m.id)}
-                      style={[
-                        styles.textOption,
-                        active && {
-                          borderBottomWidth: 2,
-                          borderBottomColor: theme.accent,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          fontSize: Math.round(14 * fontScale),
-                          fontFamily: active ? theme.fontBold : theme.fontRegular,
-                          fontWeight: theme.isBoldSans
-                            ? active
-                              ? '800'
-                              : '500'
-                            : active
-                            ? '600'
-                            : '400',
-                          color: active ? theme.text : theme.textMuted,
-                          includeFontPadding: false,
-                        }}
-                      >
-                        {m.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Vertical Wheel Date Picker */}
+            {/* Unified Date Section with Circular Wheel */}
             <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
               <View style={styles.fieldHeaderRow}>
                 <Text
@@ -437,7 +386,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
               )}
             </View>
 
-            {/* Calendar Card Backdrop Photo (replaces original calendar card fill) */}
+            {/* Calendar Card Backdrop Photo */}
             <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
               <Text
                 style={{
@@ -508,7 +457,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
               )}
             </View>
 
-            {/* Countdown Date Font Color — Horizontal Draggable Spectrum + White/Black */}
+            {/* Countdown Date Font Color */}
             <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
               <Text
                 style={{
@@ -632,204 +581,202 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
             </View>
 
             {/* Per-Event Reminder */}
-            {mode === 'countdown' ? (
-              <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
-                <View style={styles.switchInline}>
-                  <View style={{ flex: 1, paddingRight: 12 }}>
+            <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
+              <View style={styles.switchInline}>
+                <View style={{ flex: 1, paddingRight: 12 }}>
+                  <Text
+                    style={{
+                      fontSize: Math.round(15 * fontScale),
+                      color: theme.text,
+                      fontFamily: theme.fontMedium,
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {t.reminderEnableRow}
+                  </Text>
+                  {!globalNotificationsEnabled ? (
                     <Text
                       style={{
-                        fontSize: Math.round(15 * fontScale),
-                        color: theme.text,
-                        fontFamily: theme.fontMedium,
+                        fontSize: Math.round(11 * fontScale),
+                        color: theme.textMuted,
+                        fontFamily: theme.fontRegular,
+                        marginTop: 3,
                         includeFontPadding: false,
                       }}
                     >
-                      {t.reminderEnableRow}
+                      {t.reminderNeedGlobal}
                     </Text>
-                    {!globalNotificationsEnabled ? (
+                  ) : null}
+                </View>
+                <Switch
+                  value={reminderEnabled}
+                  onValueChange={setReminderEnabled}
+                  trackColor={{ false: theme.surfaceAlt, true: theme.accent }}
+                  thumbColor="#FFFFFF"
+                />
+              </View>
+
+              {reminderEnabled ? (
+                <View style={{ gap: 12, marginTop: 4 }}>
+                  <View style={styles.reminderModeRow}>
+                    <Pressable
+                      onPress={() => setReminderMode('sameDayTime')}
+                      style={[
+                        styles.reminderModeBtn,
+                        {
+                          backgroundColor:
+                            reminderMode === 'sameDayTime'
+                              ? theme.badgeBg
+                              : theme.btnSoftBg,
+                        },
+                      ]}
+                    >
                       <Text
                         style={{
-                          fontSize: Math.round(11 * fontScale),
-                          color: theme.textMuted,
-                          fontFamily: theme.fontRegular,
-                          marginTop: 3,
+                          fontSize: Math.round(13 * fontScale),
+                          color:
+                            reminderMode === 'sameDayTime'
+                              ? theme.badgeText
+                              : theme.textSecondary,
+                          fontFamily:
+                            reminderMode === 'sameDayTime'
+                              ? theme.fontBold
+                              : theme.fontRegular,
                           includeFontPadding: false,
                         }}
                       >
-                        {t.reminderNeedGlobal}
+                        {t.reminderSameDayMode}
                       </Text>
-                    ) : null}
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => setReminderMode('daysBefore')}
+                      style={[
+                        styles.reminderModeBtn,
+                        {
+                          backgroundColor:
+                            reminderMode === 'daysBefore'
+                              ? theme.badgeBg
+                              : theme.btnSoftBg,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: Math.round(13 * fontScale),
+                          color:
+                            reminderMode === 'daysBefore'
+                              ? theme.badgeText
+                              : theme.textSecondary,
+                          fontFamily:
+                            reminderMode === 'daysBefore'
+                              ? theme.fontBold
+                              : theme.fontRegular,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.reminderDaysBeforeMode}
+                      </Text>
+                    </Pressable>
                   </View>
-                  <Switch
-                    value={reminderEnabled}
-                    onValueChange={setReminderEnabled}
-                    trackColor={{ false: theme.surfaceAlt, true: theme.accent }}
-                    thumbColor="#FFFFFF"
-                  />
-                </View>
 
-                {reminderEnabled ? (
-                  <View style={{ gap: 12, marginTop: 4 }}>
-                    <View style={styles.reminderModeRow}>
-                      <Pressable
-                        onPress={() => setReminderMode('sameDayTime')}
+                  {reminderMode === 'sameDayTime' ? (
+                    <TimeWheelPicker
+                      valueHHmm={reminderTime}
+                      onChangeHHmm={setReminderTime}
+                      theme={theme}
+                      fontScale={fontScale}
+                      hapticsEnabled={hapticsEnabled}
+                    />
+                  ) : (
+                    <View style={styles.daysInputRow}>
+                      <Text
+                        style={{
+                          fontSize: Math.round(14 * fontScale),
+                          color: theme.textSecondary,
+                          fontFamily: theme.fontRegular,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.reminderDaysInputLabel}
+                      </Text>
+                      <View
                         style={[
-                          styles.reminderModeBtn,
-                          {
-                            backgroundColor:
-                              reminderMode === 'sameDayTime'
-                                ? theme.badgeBg
-                                : theme.btnSoftBg,
-                          },
+                          styles.daysStepper,
+                          { backgroundColor: theme.surfaceAlt },
                         ]}
                       >
-                        <Text
-                          style={{
-                            fontSize: Math.round(13 * fontScale),
-                            color:
-                              reminderMode === 'sameDayTime'
-                                ? theme.badgeText
-                                : theme.textSecondary,
-                            fontFamily:
-                              reminderMode === 'sameDayTime'
-                                ? theme.fontBold
-                                : theme.fontRegular,
-                            includeFontPadding: false,
+                        <Pressable
+                          onPress={() => {
+                            const cur = Math.max(
+                              1,
+                              (parseInt(reminderDaysText, 10) || 1) - 1
+                            );
+                            setReminderDaysText(String(cur));
                           }}
+                          hitSlop={8}
+                          style={styles.stepBtn}
                         >
-                          {t.reminderSameDayMode}
-                        </Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => setReminderMode('daysBefore')}
-                        style={[
-                          styles.reminderModeBtn,
-                          {
-                            backgroundColor:
-                              reminderMode === 'daysBefore'
-                                ? theme.badgeBg
-                                : theme.btnSoftBg,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={{
-                            fontSize: Math.round(13 * fontScale),
-                            color:
-                              reminderMode === 'daysBefore'
-                                ? theme.badgeText
-                                : theme.textSecondary,
-                            fontFamily:
-                              reminderMode === 'daysBefore'
-                                ? theme.fontBold
-                                : theme.fontRegular,
-                            includeFontPadding: false,
-                          }}
-                        >
-                          {t.reminderDaysBeforeMode}
-                        </Text>
-                      </Pressable>
-                    </View>
-
-                    {reminderMode === 'sameDayTime' ? (
-                      <TimeWheelPicker
-                        valueHHmm={reminderTime}
-                        onChangeHHmm={setReminderTime}
-                        theme={theme}
-                        fontScale={fontScale}
-                        hapticsEnabled={hapticsEnabled}
-                      />
-                    ) : (
-                      <View style={styles.daysInputRow}>
-                        <Text
-                          style={{
-                            fontSize: Math.round(14 * fontScale),
-                            color: theme.textSecondary,
-                            fontFamily: theme.fontRegular,
-                            includeFontPadding: false,
-                          }}
-                        >
-                          {t.reminderDaysInputLabel}
-                        </Text>
-                        <View
-                          style={[
-                            styles.daysStepper,
-                            { backgroundColor: theme.surfaceAlt },
-                          ]}
-                        >
-                          <Pressable
-                            onPress={() => {
-                              const cur = Math.max(
-                                1,
-                                (parseInt(reminderDaysText, 10) || 1) - 1
-                              );
-                              setReminderDaysText(String(cur));
-                            }}
-                            hitSlop={8}
-                            style={styles.stepBtn}
-                          >
-                            <Ionicons
-                              name="remove"
-                              size={15}
-                              color={theme.textSecondary}
-                            />
-                          </Pressable>
-                          <TextInput
-                            value={reminderDaysText}
-                            onChangeText={(txt) =>
-                              setReminderDaysText(txt.replace(/[^0-9]/g, ''))
-                            }
-                            keyboardType="number-pad"
-                            maxLength={3}
-                            multiline={false}
-                            scrollEnabled={false}
-                            numberOfLines={1}
-                            placeholder="1"
-                            placeholderTextColor={theme.textMuted}
-                            style={[
-                              styles.daysNumBox,
-                              {
-                                color: theme.text,
-                                fontFamily: theme.fontBold,
-                                fontSize: Math.round(16 * fontScale),
-                              },
-                            ]}
+                          <Ionicons
+                            name="remove"
+                            size={15}
+                            color={theme.textSecondary}
                           />
-                          <Pressable
-                            onPress={() => {
-                              const cur = Math.min(
-                                365,
-                                (parseInt(reminderDaysText, 10) || 0) + 1
-                              );
-                              setReminderDaysText(String(cur));
-                            }}
-                            hitSlop={8}
-                            style={styles.stepBtn}
-                          >
-                            <Ionicons
-                              name="add"
-                              size={15}
-                              color={theme.textSecondary}
-                            />
-                          </Pressable>
-                        </View>
-                        <Text
-                          style={{
-                            fontSize: Math.round(14 * fontScale),
-                            color: theme.textSecondary,
-                            fontFamily: theme.fontRegular,
-                            includeFontPadding: false,
+                        </Pressable>
+                        <TextInput
+                          value={reminderDaysText}
+                          onChangeText={(txt) =>
+                            setReminderDaysText(txt.replace(/[^0-9]/g, ''))
+                          }
+                          keyboardType="number-pad"
+                          maxLength={3}
+                          multiline={false}
+                          scrollEnabled={false}
+                          numberOfLines={1}
+                          placeholder="1"
+                          placeholderTextColor={theme.textMuted}
+                          style={[
+                            styles.daysNumBox,
+                            {
+                              color: theme.text,
+                              fontFamily: theme.fontBold,
+                              fontSize: Math.round(16 * fontScale),
+                            },
+                          ]}
+                        />
+                        <Pressable
+                          onPress={() => {
+                            const cur = Math.min(
+                              365,
+                              (parseInt(reminderDaysText, 10) || 0) + 1
+                            );
+                            setReminderDaysText(String(cur));
                           }}
+                          hitSlop={8}
+                          style={styles.stepBtn}
                         >
-                          {t.reminderDaysUnit}
-                        </Text>
+                          <Ionicons
+                            name="add"
+                            size={15}
+                            color={theme.textSecondary}
+                          />
+                        </Pressable>
                       </View>
-                    )}
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
+                      <Text
+                        style={{
+                          fontSize: Math.round(14 * fontScale),
+                          color: theme.textSecondary,
+                          fontFamily: theme.fontRegular,
+                          includeFontPadding: false,
+                        }}
+                      >
+                        {t.reminderDaysUnit}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+            </View>
 
             {/* Note */}
             <View style={[styles.fieldBlock, { borderBottomColor: theme.hairline }]}>
@@ -880,7 +827,6 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                       style: 'destructive',
                       onPress: () => {
                         onDelete(initialEvent.id);
-                        onClose();
                       },
                     },
                   ])
@@ -947,17 +893,6 @@ const styles = StyleSheet.create({
   titleInput: {
     paddingVertical: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowSection: {
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    gap: 24,
-  },
-  textOption: {
-    paddingBottom: 6,
   },
   fieldBlock: {
     paddingVertical: 14,

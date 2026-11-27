@@ -33,7 +33,8 @@ export function getEffectiveTargetDate(
   now: Date = new Date()
 ): Date {
   let target = parseLocalDate(event.targetDate);
-  if (event.mode === 'countup' || event.repeat === 'none') {
+  // No repeat = past dates naturally count up; repeating dates roll forward to next occurrence
+  if (event.repeat === 'none') {
     return target;
   }
 

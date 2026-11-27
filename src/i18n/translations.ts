@@ -26,8 +26,6 @@ export interface Translations {
 
   titlePlaceholder: string;
   dateLabel: string;
-  modeCountdown: string;
-  modeCountup: string;
   repeatLabel: string;
   repeatNone: string;
   repeatWeekly: string;
@@ -112,6 +110,15 @@ export interface Translations {
   dynamicIconSection: string;
   dynamicIconRow: string;
   dynamicIconDesc: (day: number) => string;
+  updateSection: string;
+  checkUpdateRow: string;
+  checkingUpdate: string;
+  upToDateTitle: string;
+  upToDateMsg: (ver: string) => string;
+  updateAvailableTitle: (ver: string) => string;
+  updateAvailableBadge: (ver: string) => string;
+  downloadNewVersion: string;
+  updateCheckFailed: string;
   backupSection: string;
   backupDesc: string;
   exportBackup: string;
@@ -142,12 +149,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     todayLabel: '就在今天',
     dayUnit: '天',
     daysUnit: '天',
-    targetDateLabel: '目標日',
+    targetDateLabel: '日期',
     pinnedTag: '置頂',
     allCategory: '全部',
     emptyCountdown: '還沒有倒數日，點右上角新增一個吧',
-    addCountdown: '新增倒數',
-    editCountdown: '編輯倒數',
+    addCountdown: '新增日期',
+    editCountdown: '編輯日期',
     save: '儲存',
     cancel: '取消',
     delete: '刪除',
@@ -155,16 +162,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     deleteConfirmMsg: '確定要刪除這個項目嗎？',
 
     titlePlaceholder: '事件名稱（例如：日本旅行、生日）',
-    dateLabel: '選擇日期',
-    modeCountdown: '倒數日',
-    modeCountup: '正數日',
+    dateLabel: '日期',
     repeatLabel: '重複',
     repeatNone: '不重複',
     repeatWeekly: '每週',
     repeatMonthly: '每月',
     repeatYearly: '每年',
     categoryLabel: '分類',
-    notePlaceholder: '備註（選填）',
+    notePlaceholder: '備註（選填，將顯示於主頁標題下方）',
     pinToTop: '置頂顯示',
     missingTitleAlert: '請輸入事件名稱',
 
@@ -190,7 +195,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     reminderDaysUnit: '天前（09:00）',
     notifSection: '通知與互動',
     notifGlobalRow: '允許到期通知',
-    notifGlobalDesc: '開啟後可在各別倒數項目設定提醒',
+    notifGlobalDesc: '開啟後可在各別項目設定提醒',
     notifPermDenied: '未獲得系統通知權限，請到手機設定開啟',
     hapticsRow: '觸感震動回饋',
     hapticsDesc: '切換分頁、滾輪與點擊按鍵時的輕微震動',
@@ -242,6 +247,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dynamicIconSection: '動態日期圖標',
     dynamicIconRow: '隨手機日期自動更換圖標',
     dynamicIconDesc: (d) => `今日自動對應 ${d} 號圖標（獨立打包後生效）`,
+    updateSection: '版本更新',
+    checkUpdateRow: '檢查更新',
+    checkingUpdate: '檢查中...',
+    upToDateTitle: '已是最新版本',
+    upToDateMsg: (ver) => `目前版本 v${ver} 已是最新。`,
+    updateAvailableTitle: (ver) => `發現新版本 v${ver}`,
+    updateAvailableBadge: (ver) => `有新版本 v${ver}`,
+    downloadNewVersion: '立即下載新版本',
+    updateCheckFailed: '暫時無法連線至 GitHub 檢查更新，請稍後再試',
     backupSection: '本機資料',
     backupDesc: '資料 100% 儲存在本機，不上傳雲端。',
     exportBackup: '匯出 JSON 備份',
@@ -253,7 +267,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     importFailed: 'JSON 格式不正確',
     clearAllData: '清空所有資料',
     clearConfirmTitle: '清空資料確認',
-    clearConfirmMsg: '這會刪除所有倒數項目與每日便條，無法復原，確定嗎？',
+    clearConfirmMsg: '這會刪除所有日期項目與每日便條，無法復原，確定嗎？',
 
     yearSuffix: '年',
     monthSuffix: '月',
@@ -270,12 +284,12 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     todayLabel: '就在今天',
     dayUnit: '天',
     daysUnit: '天',
-    targetDateLabel: '目标日',
+    targetDateLabel: '日期',
     pinnedTag: '置顶',
     allCategory: '全部',
     emptyCountdown: '还没有倒数日，点右上角添加一个吧',
-    addCountdown: '新建倒数',
-    editCountdown: '编辑倒数',
+    addCountdown: '新建日期',
+    editCountdown: '编辑日期',
     save: '保存',
     cancel: '取消',
     delete: '删除',
@@ -283,16 +297,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     deleteConfirmMsg: '确定要删除这一项吗？',
 
     titlePlaceholder: '事件名称（例如：日本旅行、生日）',
-    dateLabel: '选择日期',
-    modeCountdown: '倒数日',
-    modeCountup: '正数日',
+    dateLabel: '日期',
     repeatLabel: '重复',
     repeatNone: '不重复',
     repeatWeekly: '每周',
     repeatMonthly: '每月',
     repeatYearly: '每年',
     categoryLabel: '分类',
-    notePlaceholder: '备注（选填）',
+    notePlaceholder: '备注（选填，将显示于主页标题下方）',
     pinToTop: '置顶显示',
     missingTitleAlert: '请输入事件名称',
 
@@ -318,7 +330,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     reminderDaysUnit: '天前（09:00）',
     notifSection: '通知与互动',
     notifGlobalRow: '允许到期通知',
-    notifGlobalDesc: '开启后可在单个倒数项目设置提醒',
+    notifGlobalDesc: '开启后可在单个项目设置提醒',
     notifPermDenied: '未获得系统通知权限，请到手机设置开启',
     hapticsRow: '触感震动反馈',
     hapticsDesc: '切换分页、滚轮与点击按键时的轻微震动',
@@ -370,6 +382,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dynamicIconSection: '动态日期图标',
     dynamicIconRow: '随手机日期自动更换图标',
     dynamicIconDesc: (d) => `今日自动对应 ${d} 号图标（独立打包后生效）`,
+    updateSection: '版本更新',
+    checkUpdateRow: '检查更新',
+    checkingUpdate: '检查中...',
+    upToDateTitle: '已是最新版本',
+    upToDateMsg: (ver) => `当前版本 v${ver} 已是最新。`,
+    updateAvailableTitle: (ver) => `发现新版本 v${ver}`,
+    updateAvailableBadge: (ver) => `有新版本 v${ver}`,
+    downloadNewVersion: '立即下载新版本',
+    updateCheckFailed: '暂时无法连接到 GitHub 检查更新，请稍后再试',
     backupSection: '本地数据',
     backupDesc: '数据 100% 存储在本地，不上传云端。',
     exportBackup: '导出 JSON 备份',
@@ -381,7 +402,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     importFailed: 'JSON 格式不正确',
     clearAllData: '清空所有数据',
     clearConfirmTitle: '清空数据确认',
-    clearConfirmMsg: '这会删除所有倒数项目和每日便条，无法恢复，确定吗？',
+    clearConfirmMsg: '这会删除所有日期项目和每日便条，无法恢复，确定吗？',
 
     yearSuffix: '年',
     monthSuffix: '月',
@@ -398,29 +419,27 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     todayLabel: 'Today',
     dayUnit: 'day',
     daysUnit: 'days',
-    targetDateLabel: 'Target',
+    targetDateLabel: 'Date',
     pinnedTag: 'Pinned',
     allCategory: 'All',
-    emptyCountdown: 'No countdowns yet. Tap + to add one.',
-    addCountdown: 'New Event',
-    editCountdown: 'Edit Event',
+    emptyCountdown: 'No dates yet. Tap + to add one.',
+    addCountdown: 'New Date',
+    editCountdown: 'Edit Date',
     save: 'Save',
     cancel: 'Cancel',
     delete: 'Delete',
     deleteConfirmTitle: 'Delete Item',
     deleteConfirmMsg: 'Are you sure you want to delete this?',
 
-    titlePlaceholder: 'Event title (e.g. Tokyo Trip, Birthday)',
-    dateLabel: 'Select Date',
-    modeCountdown: 'Countdown',
-    modeCountup: 'Count-up',
+    titlePlaceholder: 'Title (e.g. Tokyo Trip, Birthday)',
+    dateLabel: 'Date',
     repeatLabel: 'Repeat',
     repeatNone: 'Once',
     repeatWeekly: 'Weekly',
     repeatMonthly: 'Monthly',
     repeatYearly: 'Yearly',
     categoryLabel: 'Category',
-    notePlaceholder: 'Note (optional)',
+    notePlaceholder: 'Note (optional, shown under title on Home)',
     pinToTop: 'Pin to top',
     missingTitleAlert: 'Please enter a title',
 
@@ -498,6 +517,15 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     dynamicIconSection: 'Dynamic Calendar Icon',
     dynamicIconRow: 'Auto-match icon to today’s date',
     dynamicIconDesc: (d) => `Matches #${d} today (active in standalone builds)`,
+    updateSection: 'Updates',
+    checkUpdateRow: 'Check for Updates',
+    checkingUpdate: 'Checking...',
+    upToDateTitle: 'Up to Date',
+    upToDateMsg: (ver) => `You are on the latest version (v${ver}).`,
+    updateAvailableTitle: (ver) => `Update Available (v${ver})`,
+    updateAvailableBadge: (ver) => `v${ver} available`,
+    downloadNewVersion: 'Download Update',
+    updateCheckFailed: 'Could not reach GitHub to check updates. Try again later.',
     backupSection: 'Local Storage',
     backupDesc: 'Stored 100% locally on your device. No cloud sync.',
     exportBackup: 'Export JSON Backup',
@@ -509,7 +537,7 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     importFailed: 'Invalid JSON backup format',
     clearAllData: 'Clear All Data',
     clearConfirmTitle: 'Clear All Data',
-    clearConfirmMsg: 'This will permanently delete all events and notes.',
+    clearConfirmMsg: 'This will permanently delete all dates and notes.',
 
     yearSuffix: '',
     monthSuffix: '',

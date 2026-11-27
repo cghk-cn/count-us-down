@@ -63,41 +63,40 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
   }, [events, selectedCat, pinnedHero]);
 
   const heroMetrics = pinnedHero ? computeCountdown(pinnedHero) : null;
-  const heroIsPast =
-    pinnedHero && heroMetrics
-      ? pinnedHero.mode === 'countup' || heroMetrics.isPast
-      : false;
 
   const renderHeroContent = () => {
     if (!pinnedHero || !heroMetrics) return null;
-    const hasPhoto = Boolean(pinnedHero.backgroundImageUri);
+    const hasPhoto = Boolean(
+      pinnedHero.cardBackgroundImageUri || pinnedHero.backgroundImageUri
+    );
     const titleColor = hasPhoto ? '#FFFFFF' : theme.textSecondary;
-    const numColor = hasPhoto ? '#FFFFFF' : theme.text;
-    const dateColor = hasPhoto ? 'rgba(255,255,255,0.82)' : theme.textMuted;
+    const numColor = pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : theme.text);
+    const dateColor = hasPhoto ? 'rgba(255,255,255,0.84)' : theme.textMuted;
 
     return (
       <View style={styles.heroContent}>
         <View style={styles.heroTopLine}>
           <Text
             style={{
-              fontSize: Math.round(15 * fontScale),
+              fontSize: Math.round(14.5 * fontScale),
               color: titleColor,
               fontFamily: theme.fontMedium,
               fontWeight: theme.isBoldSans ? '700' : '500',
               flex: 1,
               paddingRight: 12,
+              includeFontPadding: false,
             }}
             numberOfLines={1}
           >
             {heroMetrics.isToday
               ? `${pinnedHero.title} · ${t.todayLabel}`
-              : heroIsPast
+              : heroMetrics.isPast
               ? `${pinnedHero.title} ${t.daysPassedPrefix}`
               : `${t.daysLeftPrefix} ${pinnedHero.title}`}
           </Text>
           <Ionicons
             name="share-outline"
-            size={17}
+            size={16}
             color={hasPhoto ? '#FFFFFF' : theme.textMuted}
           />
         </View>
@@ -105,35 +104,53 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         <View style={styles.heroNumRow}>
           <Text
             style={{
-              fontSize: Math.round(64 * fontScale),
-              lineHeight: Math.round(72 * fontScale),
+              fontSize: Math.round(58 * fontScale),
+              lineHeight: Math.round(64 * fontScale),
               color: numColor,
               fontFamily: theme.fontBold,
               fontWeight: theme.isBoldSans ? '900' : '700',
               letterSpacing: -2,
               fontVariant: ['tabular-nums'],
+              includeFontPadding: false,
             }}
           >
             {heroMetrics.absDays}
           </Text>
           <Text
             style={{
-              fontSize: Math.round(15 * fontScale),
-              color: hasPhoto ? '#FFFFFF' : theme.accent,
+              fontSize: Math.round(14 * fontScale),
+              color: pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : theme.accent),
               fontFamily: theme.fontMedium,
               fontWeight: theme.isBoldSans ? '800' : '600',
+              includeFontPadding: false,
             }}
           >
             {heroMetrics.absDays === 1 ? t.dayUnit : t.daysUnit}
           </Text>
         </View>
 
+        {pinnedHero.note ? (
+          <Text
+            style={{
+              fontSize: Math.round(12 * fontScale),
+              color: dateColor,
+              fontFamily: theme.fontRegular,
+              marginBottom: 4,
+              includeFontPadding: false,
+            }}
+            numberOfLines={1}
+          >
+            {pinnedHero.note}
+          </Text>
+        ) : null}
+
         <Text
           style={{
-            fontSize: Math.round(12 * fontScale),
+            fontSize: Math.round(11.5 * fontScale),
             color: dateColor,
             fontFamily: theme.fontRegular,
             letterSpacing: 0.3,
+            includeFontPadding: false,
           }}
         >
           {t.targetDateLabel} ·{' '}
@@ -142,6 +159,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       </View>
     );
   };
+
+  const heroBgUri =
+    pinnedHero?.cardBackgroundImageUri || pinnedHero?.backgroundImageUri;
 
   return (
     <ScrollView
@@ -158,6 +178,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
             fontFamily: theme.fontBold,
             fontWeight: theme.isBoldSans ? '900' : '600',
             letterSpacing: 0.4,
+            includeFontPadding: false,
           }}
         >
           {t.appName}
@@ -193,9 +214,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
             },
           ]}
         >
-          {pinnedHero.backgroundImageUri ? (
+          {heroBgUri ? (
             <ImageBackground
-              source={{ uri: pinnedHero.backgroundImageUri }}
+              source={{ uri: heroBgUri }}
               style={{ width: '100%' }}
               resizeMode="cover"
             >
@@ -235,7 +256,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
             >
               <Text
                 style={{
-                  fontSize: Math.round(14 * fontScale),
+                  fontSize: Math.round(13.5 * fontScale),
                   color: active ? theme.text : theme.textMuted,
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
                   fontWeight: theme.isBoldSans
@@ -245,6 +266,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                     : active
                     ? '600'
                     : '400',
+                  includeFontPadding: false,
                 }}
               >
                 {label}
@@ -254,7 +276,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         })}
       </ScrollView>
 
-      {/* Clean Days-Matter List */}
+      {/* Slimmer Days-Matter List with Note Subtitle */}
       {events.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text
@@ -262,6 +284,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
               fontSize: Math.round(14 * fontScale),
               color: theme.textMuted,
               fontFamily: theme.fontRegular,
+              includeFontPadding: false,
             }}
           >
             {t.emptyCountdown}
@@ -271,9 +294,8 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         <View style={styles.listWrap}>
           {listEvents.map((ev) => {
             const m = computeCountdown(ev);
-            const isCountup = ev.mode === 'countup' || m.isPast;
-            const unitBg = isCountup ? theme.countupBg : theme.badgeBg;
-            const unitText = isCountup ? theme.countupText : theme.badgeText;
+            const unitBg = m.isPast ? theme.countupBg : theme.badgeBg;
+            const unitText = m.isPast ? theme.countupText : theme.badgeText;
 
             return (
               <Pressable
@@ -290,15 +312,15 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                       : StyleSheet.hairlineWidth,
                     borderBottomColor: theme.hairline,
                     borderRadius: theme.useSoftShadow ? 10 : 0,
-                    marginBottom: theme.useSoftShadow ? 10 : 0,
-                    paddingHorizontal: theme.useSoftShadow ? 16 : 2,
+                    marginBottom: theme.useSoftShadow ? 7 : 0,
+                    paddingHorizontal: theme.useSoftShadow ? 14 : 2,
                     opacity: pressed ? 0.72 : 1,
                     ...(theme.useSoftShadow
                       ? {
                           shadowColor: '#000',
                           shadowOpacity: 0.03,
-                          shadowRadius: 10,
-                          shadowOffset: { width: 0, height: 4 },
+                          shadowRadius: 8,
+                          shadowOffset: { width: 0, height: 3 },
                           elevation: 1,
                         }
                       : {}),
@@ -309,11 +331,13 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   <View style={styles.rowTitleLine}>
                     <Text
                       style={{
-                        fontSize: Math.round(16 * fontScale),
+                        fontSize: Math.round(15 * fontScale),
+                        lineHeight: Math.round(20 * fontScale),
                         color: theme.text,
                         fontFamily: theme.fontMedium,
                         fontWeight: theme.isBoldSans ? '700' : '500',
                         flexShrink: 1,
+                        includeFontPadding: false,
                       }}
                       numberOfLines={1}
                     >
@@ -322,16 +346,34 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                     {ev.reminderEnabled ? (
                       <Ionicons
                         name="notifications-outline"
-                        size={13}
+                        size={12}
                         color={theme.accent}
                       />
                     ) : null}
                   </View>
+
+                  {ev.note ? (
+                    <Text
+                      style={{
+                        fontSize: Math.round(11.5 * fontScale),
+                        lineHeight: Math.round(16 * fontScale),
+                        color: theme.textSecondary,
+                        fontFamily: theme.fontRegular,
+                        includeFontPadding: false,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {ev.note}
+                    </Text>
+                  ) : null}
+
                   <Text
                     style={{
-                      fontSize: Math.round(12 * fontScale),
+                      fontSize: Math.round(11 * fontScale),
+                      lineHeight: Math.round(15 * fontScale),
                       color: theme.textMuted,
                       fontFamily: theme.fontRegular,
+                      includeFontPadding: false,
                     }}
                   >
                     {formatLocalizedDate(m.effectiveDateStr, lang)}
@@ -341,12 +383,13 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                 <View style={styles.rowRight}>
                   <Text
                     style={{
-                      fontSize: Math.round(23 * fontScale),
+                      fontSize: Math.round(21 * fontScale),
                       color: theme.text,
                       fontFamily: theme.fontBold,
                       fontWeight: theme.isBoldSans ? '800' : '600',
                       letterSpacing: -0.5,
                       fontVariant: ['tabular-nums'],
+                      includeFontPadding: false,
                     }}
                   >
                     {m.absDays}
@@ -362,10 +405,11 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   >
                     <Text
                       style={{
-                        fontSize: Math.round(11 * fontScale),
+                        fontSize: Math.round(10.5 * fontScale),
                         color: unitText,
                         fontFamily: theme.fontMedium,
                         fontWeight: theme.isBoldSans ? '800' : '600',
+                        includeFontPadding: false,
                       }}
                     >
                       {m.absDays === 1 ? t.dayUnit : t.daysUnit}
@@ -378,7 +422,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         </View>
       )}
 
-      <View style={{ height: 44 }} />
+      <View style={{ height: 40 }} />
     </ScrollView>
   );
 };
@@ -392,25 +436,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
   addBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroBlock: {
     overflow: 'hidden',
-    marginBottom: 24,
+    marginBottom: 18,
   },
   heroScrim: {
     backgroundColor: 'rgba(0,0,0,0.42)',
   },
   heroContent: {
-    paddingVertical: 26,
-    paddingHorizontal: 22,
+    paddingVertical: 20,
+    paddingHorizontal: 20,
   },
   heroTopLine: {
     flexDirection: 'row',
@@ -421,16 +465,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 8,
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 10,
+    marginBottom: 6,
   },
   catBar: {
     gap: 22,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   catTab: {
-    paddingBottom: 10,
+    paddingBottom: 8,
   },
   listWrap: {
     marginTop: 2,
@@ -439,12 +483,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 16,
+    paddingVertical: 11,
   },
   rowLeft: {
     flex: 1,
-    paddingRight: 16,
-    gap: 4,
+    paddingRight: 14,
+    gap: 2,
   },
   rowTitleLine: {
     flexDirection: 'row',
@@ -454,12 +498,12 @@ const styles = StyleSheet.create({
   rowRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
   },
   unitChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    minWidth: 32,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    minWidth: 30,
     alignItems: 'center',
   },
   emptyWrap: {

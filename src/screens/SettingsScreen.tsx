@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -30,6 +31,12 @@ import { Translations } from '../i18n/translations';
 import { buildBackupJson, parseBackupJson } from '../storage/localStore';
 import { requestNotificationPermission } from '../utils/notifications';
 import { DAY_ICON_ASSETS } from '../utils/dynamicIcon';
+import {
+  APP_VERSION,
+  checkGithubUpdate,
+  openUpdateDownload,
+  UpdateCheckResult,
+} from '../utils/updater';
 
 interface SettingsScreenProps {
   settings: AppSettings;
@@ -38,6 +45,8 @@ interface SettingsScreenProps {
   theme: MinimalTheme;
   fontScale: number;
   t: Translations;
+  updateInfo: UpdateCheckResult | null;
+  onUpdateInfoChange: (info: UpdateCheckResult | null) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onRestoreBackup: (data: {
     events: CountdownEvent[];
@@ -60,6 +69,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   theme,
   fontScale,
   t,
+  updateInfo,
+  onUpdateInfoChange,
   onUpdateSettings,
   onRestoreBackup,
   onClearAllData,
@@ -67,6 +78,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const insets = useSafeAreaInsets();
   const [importOpen, setImportOpen] = useState(false);
   const [importRaw, setImportRaw] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const todayDay = new Date().getDate();
 
@@ -99,6 +111,36 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       return;
     }
     onUpdateSettings({ notificationsEnabled: true });
+  };
+
+  const handleCheckUpdate = async () => {
+    if (checkingUpdate) return;
+    try {
+      setCheckingUpdate(true);
+      const res = await checkGithubUpdate();
+      onUpdateInfoChange(res);
+      if (res.hasUpdate) {
+        Alert.alert(
+          t.updateAvailableTitle(res.latestVersion),
+          res.releaseNotes || `v${res.currentVersion} → v${res.latestVersion}`,
+          [
+            { text: t.cancel, style: 'cancel' },
+            {
+              text: t.downloadNewVersion,
+              onPress: () => {
+                openUpdateDownload(res.downloadUrl).catch(() => {});
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert(t.upToDateTitle, t.upToDateMsg(res.currentVersion));
+      }
+    } catch {
+      Alert.alert(t.checkUpdateRow, t.updateCheckFailed);
+    } finally {
+      setCheckingUpdate(false);
+    }
   };
 
   const handleExport = async () => {
@@ -426,7 +468,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         />
       </View>
 
-      {/* Dynamic Date App Icon Preview & Toggle */}
+      {/* Dynamic Date App Icon */}
       <Text
         style={[
           styles.sectionHeader,
@@ -477,6 +519,66 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           thumbColor="#FFFFFF"
         />
       </View>
+
+      {/* GitHub Update Checker */}
+      <Text
+        style={[
+          styles.sectionHeader,
+          {
+            color: theme.textMuted,
+            fontFamily: theme.fontRegular,
+            fontSize: Math.round(12 * fontScale),
+            includeFontPadding: false,
+          },
+        ]}
+      >
+        {t.updateSection}
+      </Text>
+      <Pressable
+        onPress={handleCheckUpdate}
+        style={[styles.actionRow, { borderBottomColor: theme.hairline }]}
+      >
+        <View style={styles.updateLeft}>
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: Math.round(14 * fontScale),
+              lineHeight: Math.round(20 * fontScale),
+              color: theme.text,
+              fontFamily: theme.fontRegular,
+              includeFontPadding: false,
+            }}
+          >
+            {checkingUpdate ? t.checkingUpdate : t.checkUpdateRow}
+          </Text>
+          {updateInfo?.hasUpdate ? <View style={styles.redDot} /> : null}
+        </View>
+        <View style={styles.updateRight}>
+          {checkingUpdate ? (
+            <ActivityIndicator size="small" color={theme.accent} />
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontSize: Math.round(12 * fontScale),
+                  color: updateInfo?.hasUpdate ? '#EF4444' : theme.textMuted,
+                  fontFamily: theme.fontRegular,
+                  includeFontPadding: false,
+                }}
+              >
+                {updateInfo?.hasUpdate
+                  ? t.updateAvailableBadge(updateInfo.latestVersion)
+                  : `v${APP_VERSION}`}
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={16}
+                color={theme.textMuted}
+              />
+            </>
+          )}
+        </View>
+      </Pressable>
 
       {/* Local Storage Backup */}
       <Text
@@ -712,6 +814,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 13,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  updateLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flex: 1,
+  },
+  updateRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  redDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 99,
+    backgroundColor: '#EF4444',
   },
   compactResetPill: {
     alignSelf: 'center',
