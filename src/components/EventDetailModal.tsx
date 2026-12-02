@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as MediaLibrary from 'expo-media-library';
 import { Ionicons } from '@expo/vector-icons';
 import { CountdownEvent, LanguageCode } from '../types';
 import { MinimalTheme } from '../theme/styles';
@@ -123,18 +124,46 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   const subTextColor =
     event.textColor || (hasCardPhoto ? 'rgba(255,255,255,0.85)' : theme.posterSubText);
 
-  const handleShareImage = async () => {
+  const captureImage = async (): Promise<string | null> => {
     if (Platform.OS === 'web') {
       Alert.alert(t.shareNotAvailable);
-      return;
+      return null;
     }
     try {
       setCapturing(true);
-      const uri = await captureRef(squareRef, {
+      return await captureRef(squareRef, {
         format: 'png',
         quality: 1,
         result: 'tmpfile',
       });
+    } catch {
+      Alert.alert(t.shareFailed);
+      return null;
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const handleSaveImage = async () => {
+    const uri = await captureImage();
+    if (!uri) return;
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(t.imageSaveFailed);
+        return;
+      }
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert(t.imageSaved);
+    } catch {
+      Alert.alert(t.imageSaveFailed);
+    }
+  };
+
+  const handleShareImage = async () => {
+    const uri = await captureImage();
+    if (!uri) return;
+    try {
       const available = await Sharing.isAvailableAsync();
       if (!available) {
         Alert.alert(t.shareNotAvailable);
@@ -147,8 +176,6 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
       });
     } catch {
       Alert.alert(t.shareFailed);
-    } finally {
-      setCapturing(false);
     }
   };
 
@@ -425,14 +452,36 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
 
         <View style={styles.bottomBar}>
           <Pressable
+            onPress={handleSaveImage}
+            disabled={capturing}
+            accessibilityLabel={t.save}
+            style={({ pressed }) => [
+              styles.roundActionBtn,
+              {
+                backgroundColor: theme.btnSaveBg,
+                opacity: pressed || capturing ? 0.75 : 1,
+              },
+            ]}
+          >
+            {capturing ? (
+              <ActivityIndicator color={theme.btnSaveText} size="small" />
+            ) : (
+              <Ionicons
+                name="save-outline"
+                size={20}
+                color={theme.btnSaveText}
+              />
+            )}
+          </Pressable>
+          <Pressable
             onPress={handleShareImage}
             disabled={capturing}
+            accessibilityLabel={t.shareCardImage}
             style={({ pressed }) => [
-              styles.shareBtn,
+              styles.roundActionBtn,
               {
                 backgroundColor: theme.accent,
-                borderRadius: 999,
-                opacity: pressed || capturing ? 0.85 : 1,
+                opacity: pressed || capturing ? 0.75 : 1,
               },
             ]}
           >
@@ -441,21 +490,10 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             ) : (
               <Ionicons
                 name="share-outline"
-                size={18}
+                size={20}
                 color={theme.accentText}
               />
             )}
-            <Text
-              style={{
-                fontSize: Math.round(14 * fontScale),
-                color: theme.accentText,
-                fontFamily: theme.fontMedium,
-                fontWeight: theme.isBoldSans ? '800' : '600',
-                includeFontPadding: false,
-              }}
-            >
-              {t.shareCardImage}
-            </Text>
           </Pressable>
         </View>
       </Animated.View>
@@ -561,13 +599,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bottomBar: {
-    paddingTop: 10,
-  },
-  shareBtn: {
+    alignSelf: 'flex-end',
     flexDirection: 'row',
+    gap: 12,
+    paddingTop: 12,
+  },
+  roundActionBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
   },
 });

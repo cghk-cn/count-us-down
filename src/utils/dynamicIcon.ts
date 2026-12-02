@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState, InteractionManager, Platform } from 'react-native';
 
 // Static require map so Metro bundles all 31 day icons cleanly
 export const DAY_ICON_ASSETS: Record<number, number> = {
@@ -35,12 +36,34 @@ export const DAY_ICON_ASSETS: Record<number, number> = {
   31: require('../../assets/day-icons/day31.png'),
 };
 
-export function syncDynamicAppIcon(dayOfMonth: number): boolean {
-  if (Platform.OS === 'web') return false;
-  const clamped = Math.max(1, Math.min(31, dayOfMonth));
-  const iconName = `Day${clamped}`;
+const ICON_DAY_KEY = '@countusdown/v2_icon_day';
+// Give the bridge / first render time to settle before touching the native icon.
+const STARTUP_GRACE_MS = 4000;
+
+let enabled = false;
+let applying = false;
+let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+let catchUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dayKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function iconNameFor(date: Date): string {
+  const day = Math.max(1, Math.min(31, date.getDate()));
+  return `Day${day}`;
+}
+
+async function applyIcon(date: Date): Promise<void> {
+  if (!enabled || applying || Platform.OS === 'web') return;
+  if (AppState.currentState !== 'active') return;
+
+  applying = true;
   try {
-    // Dynamically require so Expo Go never crashes if native module isn't linked
+    // Load lazily so Expo Go / web builds never crash on a missing native module.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const mod = require('expo-alternate-app-icons');
     if (
@@ -49,14 +72,96 @@ export function syncDynamicAppIcon(dayOfMonth: number): boolean {
       typeof mod.getAppIconName === 'function' &&
       typeof mod.setAlternateAppIcon === 'function'
     ) {
-      const current = mod.getAppIconName();
-      if (current !== iconName) {
-        mod.setAlternateAppIcon(iconName).catch(() => {});
+      const target = iconNameFor(date);
+      let current: string | null = null;
+      try {
+        current = mod.getAppIconName();
+      } catch {
+        current = null;
       }
-      return true;
+      if (current !== target) {
+        await mod.setAlternateAppIcon(target);
+      }
+      try {
+        await AsyncStorage.setItem(ICON_DAY_KEY, dayKey(date));
+      } catch {
+        // Storage failure should never affect the icon change.
+      }
     }
   } catch {
-    // Expected inside Expo Go sandbox; works automatically in standalone iOS/APK builds
+    // Swallow native failures; the app must keep running.
+  } finally {
+    applying = false;
   }
-  return false;
+}
+
+function clearTimers(): void {
+  if (midnightTimer !== null) {
+    clearTimeout(midnightTimer);
+    midnightTimer = null;
+  }
+  if (catchUpTimer !== null) {
+    clearTimeout(catchUpTimer);
+    catchUpTimer = null;
+  }
+}
+
+function scheduleMidnight(): void {
+  if (midnightTimer !== null) clearTimeout(midnightTimer);
+  const now = new Date();
+  // 00:00:03 local time, so we are safely past the day boundary.
+  const next = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + 1,
+    0,
+    0,
+    3,
+    0
+  );
+  const delay = Math.max(1000, next.getTime() - now.getTime());
+  midnightTimer = setTimeout(() => {
+    midnightTimer = null;
+    if (AppState.currentState !== 'active') {
+      // A foreground return will run the delayed catch-up below.
+      scheduleMidnight();
+      return;
+    }
+    void applyIcon(new Date()).then(() => scheduleMidnight());
+  }, delay);
+}
+
+/**
+ * Configure the daily icon scheduler. Never applies a new icon during startup.
+ * If the phone missed midnight (app was closed), the icon is updated after a
+ * grace period once the app is already running and interactive.
+ */
+export async function configureDynamicAppIcon(nextEnabled: boolean): Promise<void> {
+  enabled = nextEnabled;
+  clearTimers();
+  if (!enabled || Platform.OS === 'web') return;
+
+  let storedDay: string | null = null;
+  try {
+    storedDay = await AsyncStorage.getItem(ICON_DAY_KEY);
+  } catch {
+    storedDay = null;
+  }
+
+  const now = new Date();
+  if (storedDay !== dayKey(now)) {
+    catchUpTimer = setTimeout(() => {
+      catchUpTimer = null;
+      InteractionManager.runAfterInteractions(() => {
+        void applyIcon(new Date());
+      });
+    }, STARTUP_GRACE_MS);
+  }
+
+  scheduleMidnight();
+}
+
+export function stopDynamicAppIcon(): void {
+  enabled = false;
+  clearTimers();
 }

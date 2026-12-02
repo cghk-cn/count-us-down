@@ -45,6 +45,13 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "允許讀取相簿",
+          "savePhotosPermission": "允許儲存卡片與便條圖片到相簿"
+        }
+      ],
+      [
         "expo-notifications",
         {
           "sounds": []

@@ -4,6 +4,8 @@ export type AestheticThemeId =
   | 'japanese'
   | 'korean'
   | 'freshGreen'
+  | 'calmSea'
+  | 'softPink'
   | 'neon'
   | 'pureMono';
 

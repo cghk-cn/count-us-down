@@ -37,7 +37,10 @@ import {
 import { getFontScale, MINIMAL_THEMES } from './src/theme/styles';
 import { TRANSLATIONS } from './src/i18n/translations';
 import { syncAllEventNotifications } from './src/utils/notifications';
-import { syncDynamicAppIcon } from './src/utils/dynamicIcon';
+import {
+  configureDynamicAppIcon,
+  stopDynamicAppIcon,
+} from './src/utils/dynamicIcon';
 import { checkGithubUpdate, UpdateCheckResult } from './src/utils/updater';
 import { CountdownScreen } from './src/screens/CountdownScreen';
 import { DailyNotesScreen } from './src/screens/DailyNotesScreen';
@@ -100,15 +103,18 @@ function MainApp() {
   }, []);
 
   useEffect(() => {
-    if (loading || !settings.autoDynamicIcon) return;
-    syncDynamicAppIcon(new Date().getDate());
+    if (loading) return;
+    void configureDynamicAppIcon(settings.autoDynamicIcon);
 
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        syncDynamicAppIcon(new Date().getDate());
+        void configureDynamicAppIcon(settings.autoDynamicIcon);
       }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      stopDynamicAppIcon();
+    };
   }, [loading, settings.autoDynamicIcon]);
 
   useEffect(() => {

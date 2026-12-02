@@ -31,6 +31,8 @@ function normalizeThemeId(raw?: string): AestheticThemeId {
     raw === 'japanese' ||
     raw === 'korean' ||
     raw === 'freshGreen' ||
+    raw === 'calmSea' ||
+    raw === 'softPink' ||
     raw === 'neon' ||
     raw === 'pureMono'
   ) {

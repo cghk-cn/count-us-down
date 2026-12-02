@@ -13,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
+import * as MediaLibrary from 'expo-media-library';
 import { Ionicons } from '@expo/vector-icons';
 import { DailyNote, LanguageCode } from '../types';
 import { MinimalTheme } from '../theme/styles';
@@ -43,18 +44,46 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
 
   if (!note) return null;
 
-  const handleShare = async () => {
+  const captureImage = async (): Promise<string | null> => {
     if (Platform.OS === 'web') {
       Alert.alert(t.shareNotAvailable);
-      return;
+      return null;
     }
     try {
       setCapturing(true);
-      const uri = await captureRef(cardRef, {
+      return await captureRef(cardRef, {
         format: 'png',
         quality: 1,
         result: 'tmpfile',
       });
+    } catch {
+      Alert.alert(t.shareFailed);
+      return null;
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const handleSave = async () => {
+    const uri = await captureImage();
+    if (!uri) return;
+    try {
+      const permission = await MediaLibrary.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(t.imageSaveFailed);
+        return;
+      }
+      await MediaLibrary.saveToLibraryAsync(uri);
+      Alert.alert(t.imageSaved);
+    } catch {
+      Alert.alert(t.imageSaveFailed);
+    }
+  };
+
+  const handleShare = async () => {
+    const uri = await captureImage();
+    if (!uri) return;
+    try {
       const ok = await Sharing.isAvailableAsync();
       if (!ok) {
         Alert.alert(t.shareNotAvailable);
@@ -67,8 +96,6 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
       });
     } catch {
       Alert.alert(t.shareFailed);
-    } finally {
-      setCapturing(false);
     }
   };
 
@@ -183,34 +210,52 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
           </View>
         </ScrollView>
 
-        <Pressable
-          onPress={handleShare}
-          disabled={capturing}
-          style={({ pressed }) => [
-            styles.shareBtn,
-            {
-              backgroundColor: theme.accent,
-              opacity: pressed || capturing ? 0.85 : 1,
-            },
-          ]}
-        >
-          {capturing ? (
-            <ActivityIndicator color={theme.accentText} size="small" />
-          ) : (
-            <Ionicons name="share-outline" size={18} color={theme.accentText} />
-          )}
-          <Text
-            style={{
-              fontSize: Math.round(14 * fontScale),
-              color: theme.accentText,
-              fontFamily: theme.fontMedium,
-              fontWeight: theme.isBoldSans ? '800' : '600',
-              includeFontPadding: false,
-            }}
+        <View style={styles.bottomBar}>
+          <Pressable
+            onPress={handleSave}
+            disabled={capturing}
+            accessibilityLabel={t.save}
+            style={({ pressed }) => [
+              styles.roundActionBtn,
+              {
+                backgroundColor: theme.btnSaveBg,
+                opacity: pressed || capturing ? 0.75 : 1,
+              },
+            ]}
           >
-            {t.shareNoteImage}
-          </Text>
-        </Pressable>
+            {capturing ? (
+              <ActivityIndicator color={theme.btnSaveText} size="small" />
+            ) : (
+              <Ionicons
+                name="save-outline"
+                size={20}
+                color={theme.btnSaveText}
+              />
+            )}
+          </Pressable>
+          <Pressable
+            onPress={handleShare}
+            disabled={capturing}
+            accessibilityLabel={t.shareNoteImage}
+            style={({ pressed }) => [
+              styles.roundActionBtn,
+              {
+                backgroundColor: theme.accent,
+                opacity: pressed || capturing ? 0.75 : 1,
+              },
+            ]}
+          >
+            {capturing ? (
+              <ActivityIndicator color={theme.accentText} size="small" />
+            ) : (
+              <Ionicons
+                name="share-outline"
+                size={20}
+                color={theme.accentText}
+              />
+            )}
+          </Pressable>
+        </View>
       </View>
     </Modal>
   );
@@ -250,13 +295,17 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     paddingHorizontal: 22,
   },
-  shareBtn: {
+  bottomBar: {
+    alignSelf: 'flex-end',
     flexDirection: 'row',
+    gap: 12,
+    paddingTop: 12,
+  },
+  roundActionBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 14,
-    borderRadius: 999,
-    marginTop: 8,
   },
 });

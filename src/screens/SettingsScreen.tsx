@@ -96,6 +96,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     { id: 'japanese', name: t.themeJapanese, desc: t.themeJapaneseDesc },
     { id: 'korean', name: t.themeKorean, desc: t.themeKoreanDesc },
     { id: 'freshGreen', name: t.themeFreshGreen, desc: t.themeFreshGreenDesc },
+    { id: 'calmSea', name: t.themeCalmSea, desc: t.themeCalmSeaDesc },
+    { id: 'softPink', name: t.themeSoftPink, desc: t.themeSoftPinkDesc },
     { id: 'neon', name: t.themeNeon, desc: t.themeNeonDesc },
     { id: 'pureMono', name: t.themePureMono, desc: t.themePureMonoDesc },
   ];

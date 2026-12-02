@@ -73,6 +73,8 @@ export interface Translations {
   shareNoteImage: string;
   shareNotAvailable: string;
   shareFailed: string;
+  imageSaved: string;
+  imageSaveFailed: string;
   edit: string;
   pin: string;
   unpin: string;
@@ -103,6 +105,10 @@ export interface Translations {
   themeKoreanDesc: string;
   themeFreshGreen: string;
   themeFreshGreenDesc: string;
+  themeCalmSea: string;
+  themeCalmSeaDesc: string;
+  themeSoftPink: string;
+  themeSoftPinkDesc: string;
   themeNeon: string;
   themeNeonDesc: string;
   themePureMono: string;
@@ -210,6 +216,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     shareNoteImage: '保存 / 分享便條圖片',
     shareNotAvailable: '此裝置暫不支援分享圖片',
     shareFailed: '產生圖片失敗，請再試一次',
+    imageSaved: '圖片已儲存到相簿',
+    imageSaveFailed: '儲存失敗，請檢查相簿權限',
     edit: '編輯',
     pin: '置頂',
     unpin: '取消置頂',
@@ -240,13 +248,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     themeKoreanDesc: '柔和奶霜 · 輕盈留白',
     themeFreshGreen: '綠色清新',
     themeFreshGreenDesc: '淺霧草木 · 清透自然',
+    themeCalmSea: '寧靜海',
+    themeCalmSeaDesc: '淺霧海藍 · 清透寧靜',
+    themeSoftPink: '淡粉紅',
+    themeSoftPinkDesc: '淺霧櫻粉 · 柔和清新',
     themeNeon: '霓虹',
     themeNeonDesc: '純黑高對比 · 粗黑體',
     themePureMono: '極簡黑白',
     themePureMonoDesc: '畫廊純白 · 零裝飾',
     dynamicIconSection: '動態日期圖標',
     dynamicIconRow: '隨手機日期自動更換圖標',
-    dynamicIconDesc: (d) => `今日自動對應 ${d} 號圖標（獨立打包後生效）`,
+    dynamicIconDesc: (d) => `每日 0 點自動換成 ${d} 號圖標；若當時未開啟 app，下次開啟後稍後更新`,
     updateSection: '版本更新',
     checkUpdateRow: '檢查更新',
     checkingUpdate: '檢查中...',
@@ -345,6 +357,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     shareNoteImage: '保存 / 分享便条图片',
     shareNotAvailable: '当前设备暂不支持分享图片',
     shareFailed: '生成图片失败，请重试',
+    imageSaved: '图片已保存到相册',
+    imageSaveFailed: '保存失败，请检查相册权限',
     edit: '编辑',
     pin: '置顶',
     unpin: '取消置顶',
@@ -375,13 +389,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     themeKoreanDesc: '柔和奶霜 · 轻盈留白',
     themeFreshGreen: '绿色清新',
     themeFreshGreenDesc: '浅雾草木 · 清透自然',
+    themeCalmSea: '宁静海',
+    themeCalmSeaDesc: '浅雾海蓝 · 清透宁静',
+    themeSoftPink: '淡粉红',
+    themeSoftPinkDesc: '浅雾樱粉 · 柔和清新',
     themeNeon: '霓虹',
     themeNeonDesc: '纯黑高对比 · 粗黑体',
     themePureMono: '极简黑白',
     themePureMonoDesc: '画廊纯白 · 零装饰',
     dynamicIconSection: '动态日期图标',
     dynamicIconRow: '随手机日期自动更换图标',
-    dynamicIconDesc: (d) => `今日自动对应 ${d} 号图标（独立打包后生效）`,
+    dynamicIconDesc: (d) => `每日 0 点自动换成 ${d} 号图标；若当时未开启 app，下次开启后稍后更新`,
     updateSection: '版本更新',
     checkUpdateRow: '检查更新',
     checkingUpdate: '检查中...',
@@ -480,6 +498,8 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     shareNoteImage: 'Save / Share Note Image',
     shareNotAvailable: 'Sharing is unavailable on this device',
     shareFailed: 'Could not capture card image',
+    imageSaved: 'Image saved to Photos',
+    imageSaveFailed: 'Could not save image. Check photo permissions.',
     edit: 'Edit',
     pin: 'Pin',
     unpin: 'Unpin',
@@ -510,13 +530,17 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     themeKoreanDesc: 'Soft cream · Airy calm',
     themeFreshGreen: 'Fresh Botanical',
     themeFreshGreenDesc: 'Sage mist · Crisp green',
+    themeCalmSea: 'Serene Sea',
+    themeCalmSeaDesc: 'Mist blue · Calm and clear',
+    themeSoftPink: 'Soft Pink',
+    themeSoftPinkDesc: 'Mist blush · Soft and fresh',
     themeNeon: 'NEON',
     themeNeonDesc: 'Stark black · Bold sans',
     themePureMono: 'Pure Monochrome',
     themePureMonoDesc: 'Gallery white · Zero clutter',
     dynamicIconSection: 'Dynamic Calendar Icon',
     dynamicIconRow: 'Auto-match icon to today’s date',
-    dynamicIconDesc: (d) => `Matches #${d} today (active in standalone builds)`,
+    dynamicIconDesc: (d) => `Switches to icon #${d} at midnight; if the app is closed, it updates shortly after the next open`,
     updateSection: 'Updates',
     checkUpdateRow: 'Check for Updates',
     checkingUpdate: 'Checking...',
