@@ -186,7 +186,7 @@ export const NoteShareModal: React.FC<NoteShareModalProps> = ({
                     lineHeight: Math.round(26 * fontScale),
                     color: theme.posterBodyText,
                     fontFamily: theme.fontBold,
-                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     marginBottom: 10,
                     includeFontPadding: false,
                   }}

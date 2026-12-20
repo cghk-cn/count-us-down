@@ -478,13 +478,7 @@ function MainApp() {
                     fontSize: Math.round(11 * fontScale),
                     color: active ? theme.accent : theme.textMuted,
                     fontFamily: active ? theme.fontBold : theme.fontRegular,
-                    fontWeight: theme.isBoldSans
-                      ? active
-                        ? '800'
-                        : '500'
-                      : active
-                      ? '600'
-                      : '400',
+                    fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                     includeFontPadding: false,
                   }}
                 >

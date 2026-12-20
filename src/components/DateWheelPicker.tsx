@@ -127,13 +127,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
                   fontSize: Math.round((active ? 17 : 14) * fontScale),
                   color: active ? theme.text : theme.textMuted,
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans
-                    ? active
-                      ? '800'
-                      : '500'
-                    : active
-                    ? '600'
-                    : '400',
+                  fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                   opacity: active ? 1 : 0.55,
                   includeFontPadding: false,
                   fontVariant: ['tabular-nums'],

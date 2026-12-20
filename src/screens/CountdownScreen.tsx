@@ -26,7 +26,7 @@ import {
   formatCountdownDisplay,
 } from '../utils/dateEngine';
 
-const DELETE_WIDTH = 78;
+const DELETE_WIDTH = 62;
 
 interface SwipeableCardProps {
   id: string;
@@ -34,10 +34,7 @@ interface SwipeableCardProps {
   borderRadius: number;
   deleteLabel: string;
   hapticsEnabled: boolean;
-  fontFamily?: string;
-  fontSize: number;
-  dangerBg: string;
-  dangerText: string;
+  dangerColor: string;
   containerStyle?: object;
   onOpenChange: (id: string | null) => void;
   onPress: () => void;
@@ -51,10 +48,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   borderRadius,
   deleteLabel,
   hapticsEnabled,
-  fontFamily,
-  fontSize,
-  dangerBg,
-  dangerText,
+  dangerColor,
   containerStyle,
   onOpenChange,
   onPress,
@@ -62,8 +56,6 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   children,
 }) => {
   const translateX = useRef(new Animated.Value(0)).current;
-  const armedRef = useRef(false);
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isOpenRef = useRef(isOpen);
 
   useEffect(() => {
@@ -72,102 +64,76 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
       Animated.spring(translateX, {
         toValue: 0,
         useNativeDriver: true,
-        damping: 24,
-        stiffness: 260,
+        damping: 26,
+        stiffness: 280,
       }).start();
     }
   }, [isOpen, translateX]);
-
-  const clearTimer = () => {
-    if (longPressTimerRef.current) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  };
-
-  useEffect(() => () => clearTimer(), []);
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, g) => {
-        if (isOpenRef.current && Math.abs(g.dx) > 6) {
-          return true;
+        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.3;
+        if (!isHorizontal) return false;
+        if (isOpenRef.current) {
+          return g.dx < -6 || g.dx > 6;
         }
-        return (
-          armedRef.current &&
-          g.dx > 4 &&
-          Math.abs(g.dx) > Math.abs(g.dy)
-        );
+        return g.dx > 8;
       },
-      onPanResponderTerminationRequest: () => !armedRef.current,
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => {
         const base = isOpenRef.current ? DELETE_WIDTH : 0;
-        const next = Math.max(0, Math.min(DELETE_WIDTH + 16, base + g.dx));
+        const next = Math.max(0, Math.min(DELETE_WIDTH + 14, base + g.dx));
         translateX.setValue(next);
       },
       onPanResponderRelease: (_, g) => {
-        clearTimer();
-        const wasArmed = armedRef.current;
-        armedRef.current = false;
-
         const base = isOpenRef.current ? DELETE_WIDTH : 0;
         const finalX = base + g.dx;
-        if (finalX > DELETE_WIDTH / 2 || (wasArmed && g.vx > 0.4)) {
+        const shouldOpen = isOpenRef.current
+          ? !(g.dx < -16 || g.vx < -0.35 || finalX < DELETE_WIDTH * 0.65)
+          : finalX > DELETE_WIDTH * 0.45 || g.vx > 0.35;
+
+        if (shouldOpen) {
+          if (!isOpenRef.current && hapticsEnabled && Platform.OS !== 'web') {
+            Haptics.selectionAsync().catch(() => {});
+          }
           onOpenChange(id);
           Animated.spring(translateX, {
             toValue: DELETE_WIDTH,
             useNativeDriver: true,
-            damping: 22,
-            stiffness: 240,
+            damping: 24,
+            stiffness: 260,
           }).start();
         } else {
           onOpenChange(null);
           Animated.spring(translateX, {
             toValue: 0,
             useNativeDriver: true,
-            damping: 24,
-            stiffness: 260,
+            damping: 26,
+            stiffness: 280,
           }).start();
         }
       },
       onPanResponderTerminate: () => {
-        clearTimer();
-        armedRef.current = false;
         Animated.spring(translateX, {
           toValue: isOpenRef.current ? DELETE_WIDTH : 0,
           useNativeDriver: true,
+          damping: 26,
+          stiffness: 280,
         }).start();
       },
     })
   ).current;
 
-  const handlePressIn = () => {
-    clearTimer();
-    longPressTimerRef.current = setTimeout(() => {
-      armedRef.current = true;
-      if (hapticsEnabled && Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      }
-    }, 180);
-  };
-
-  const handlePressOut = () => {
-    clearTimer();
-    setTimeout(() => {
-      if (!isOpenRef.current) {
-        armedRef.current = false;
-      }
-    }, 60);
-  };
-
   const handleCardPress = () => {
-    clearTimer();
     if (isOpenRef.current) {
       onOpenChange(null);
       Animated.spring(translateX, {
         toValue: 0,
         useNativeDriver: true,
+        damping: 26,
+        stiffness: 280,
       }).start();
       return;
     }
@@ -175,14 +141,14 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   };
 
   const actionOpacity = translateX.interpolate({
-    inputRange: [0, 24, DELETE_WIDTH],
-    outputRange: [0, 0.55, 1],
+    inputRange: [0, 18, DELETE_WIDTH],
+    outputRange: [0, 0.5, 1],
     extrapolate: 'clamp',
   });
 
   const actionScale = translateX.interpolate({
     inputRange: [0, DELETE_WIDTH],
-    outputRange: [0.84, 1],
+    outputRange: [0.65, 1],
     extrapolate: 'clamp',
   });
 
@@ -200,28 +166,17 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
       >
         <Pressable
           onPress={onDelete}
+          hitSlop={8}
           accessibilityLabel={deleteLabel}
           style={({ pressed }) => [
-            styles.deletePill,
+            styles.deleteCircle,
             {
-              backgroundColor: dangerBg,
-              opacity: pressed ? 0.78 : 1,
+              backgroundColor: dangerColor,
+              opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
-          <Ionicons name="trash-outline" size={16} color={dangerText} />
-          <Text
-            style={{
-              color: dangerText,
-              fontSize: Math.max(10.5, fontSize - 1),
-              fontFamily,
-              fontWeight: '700',
-              marginTop: 2,
-              includeFontPadding: false,
-            }}
-          >
-            {deleteLabel}
-          </Text>
+          <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
         </Pressable>
       </Animated.View>
 
@@ -229,14 +184,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
         {...panResponder.panHandlers}
         style={{ transform: [{ translateX }] }}
       >
-        <Pressable
-          onPressIn={handlePressIn}
-          onPressOut={handlePressOut}
-          onPress={handleCardPress}
-          delayLongPress={180}
-        >
-          {children}
-        </Pressable>
+        <Pressable onPress={handleCardPress}>{children}</Pressable>
       </Animated.View>
     </View>
   );
@@ -347,7 +295,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
               fontSize: Math.round(14.5 * fontScale),
               color: titleColor,
               fontFamily: theme.fontMedium,
-              fontWeight: theme.isBoldSans ? '700' : '500',
+              fontWeight: theme.fontBold ? undefined : ('500'),
               flex: 1,
               paddingRight: 12,
               includeFontPadding: false,
@@ -380,7 +328,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                       color:
                         pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : pc.text),
                       fontFamily: theme.fontBold,
-                      fontWeight: theme.isBoldSans ? '900' : '700',
+                      fontWeight: theme.fontBold ? undefined : ('700'),
                       letterSpacing: -1,
                       fontVariant: ['tabular-nums'],
                       includeFontPadding: false,
@@ -406,7 +354,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                         fontSize: Math.round(11 * fontScale),
                         color: hasPhoto ? '#FFFFFF' : pc.text,
                         fontFamily: theme.fontMedium,
-                        fontWeight: theme.isBoldSans ? '700' : '600',
+                        fontWeight: theme.fontBold ? undefined : ('600'),
                         includeFontPadding: false,
                       }}
                     >
@@ -429,7 +377,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                       ? getPartColors(firstPart.kind, heroMetrics.isPast).text
                       : numColor,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '900' : '700',
+                  fontWeight: theme.fontBold ? undefined : ('700'),
                   letterSpacing: -2,
                   fontVariant: ['tabular-nums'],
                   includeFontPadding: false,
@@ -448,7 +396,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                       ? getPartColors(firstPart.kind, heroMetrics.isPast).text
                       : theme.accent),
                   fontFamily: theme.fontMedium,
-                  fontWeight: theme.isBoldSans ? '700' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   includeFontPadding: false,
                 }}
               >
@@ -508,7 +456,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
             fontSize: Math.round(22 * fontScale),
             color: theme.text,
             fontFamily: theme.fontBold,
-            fontWeight: theme.isBoldSans ? '900' : '600',
+            fontWeight: theme.fontBold ? undefined : ('600'),
             letterSpacing: 0.4,
             includeFontPadding: false,
           }}
@@ -532,22 +480,8 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
           borderRadius={theme.isSharp ? 2 : 12}
           deleteLabel={t.delete}
           hapticsEnabled={hapticsEnabled}
-          fontFamily={theme.fontMedium}
-          fontSize={Math.round(12 * fontScale)}
-          dangerBg={theme.btnDangerBg}
-          dangerText={theme.btnDangerText}
-          containerStyle={{
-            marginBottom: 18,
-            ...(theme.useSoftShadow
-              ? {
-                  shadowColor: '#000',
-                  shadowOpacity: 0.04,
-                  shadowRadius: 16,
-                  shadowOffset: { width: 0, height: 6 },
-                  elevation: 2,
-                }
-              : {}),
-          }}
+          dangerColor={theme.danger}
+          containerStyle={{ marginBottom: 18 }}
           onOpenChange={setOpenDeleteId}
           onPress={() => onSelectEvent(pinnedHero)}
           onDelete={() => {
@@ -561,6 +495,15 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
               {
                 backgroundColor: theme.surface,
                 borderRadius: theme.isSharp ? 2 : 12,
+                ...(theme.useSoftShadow
+                  ? {
+                      shadowColor: '#000',
+                      shadowOpacity: 0.04,
+                      shadowRadius: 14,
+                      shadowOffset: { width: 0, height: 4 },
+                      elevation: 2,
+                    }
+                  : {}),
               },
             ]}
           >
@@ -610,13 +553,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   fontSize: Math.round(13.5 * fontScale),
                   color: active ? theme.text : theme.textMuted,
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans
-                    ? active
-                      ? '900'
-                      : '700'
-                    : active
-                    ? '600'
-                    : '400',
+                  fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                   includeFontPadding: false,
                 }}
               >
@@ -627,7 +564,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         })}
       </ScrollView>
 
-      {/* Slimmer Days-Matter List with Separated Units & Left-to-Right Swipe Delete */}
+      {/* Slimmer Days-Matter List with Separated Units & Direct Swipe-Right Delete */}
       {events.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text
@@ -664,25 +601,13 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                 borderRadius={rowRadius}
                 deleteLabel={t.delete}
                 hapticsEnabled={hapticsEnabled}
-                fontFamily={theme.fontMedium}
-                fontSize={Math.round(11.5 * fontScale)}
-                dangerBg={theme.btnDangerBg}
-                dangerText={theme.btnDangerText}
+                dangerColor={theme.danger}
                 containerStyle={{
-                  marginBottom: theme.useSoftShadow ? 7 : 0,
+                  marginBottom: theme.useSoftShadow ? 8 : 0,
                   borderBottomWidth: theme.useSoftShadow
                     ? 0
                     : StyleSheet.hairlineWidth,
                   borderBottomColor: theme.hairline,
-                  ...(theme.useSoftShadow
-                    ? {
-                        shadowColor: '#000',
-                        shadowOpacity: 0.03,
-                        shadowRadius: 8,
-                        shadowOffset: { width: 0, height: 3 },
-                        elevation: 1,
-                      }
-                    : {}),
                 }}
                 onOpenChange={setOpenDeleteId}
                 onPress={() => onSelectEvent(ev)}
@@ -700,6 +625,12 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                         : theme.bg,
                       borderRadius: rowRadius,
                       paddingHorizontal: theme.useSoftShadow ? 14 : 2,
+                      ...(theme.useSoftShadow
+                        ? {
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: theme.hairline,
+                          }
+                        : {}),
                     },
                   ]}
                 >
@@ -711,7 +642,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                           lineHeight: Math.round(20 * fontScale),
                           color: theme.text,
                           fontFamily: theme.fontMedium,
-                          fontWeight: theme.isBoldSans ? '700' : '500',
+                          fontWeight: theme.fontBold ? undefined : ('500'),
                           flexShrink: 1,
                           includeFontPadding: false,
                         }}
@@ -767,7 +698,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                                 fontSize: Math.round(16 * fontScale),
                                 color: pc.text,
                                 fontFamily: theme.fontBold,
-                                fontWeight: theme.isBoldSans ? '900' : '600',
+                                fontWeight: theme.fontBold ? undefined : ('600'),
                                 letterSpacing: -0.4,
                                 fontVariant: ['tabular-nums'],
                                 includeFontPadding: false,
@@ -792,7 +723,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                                   fontSize: Math.round(10 * fontScale),
                                   color: pc.text,
                                   fontFamily: theme.fontMedium,
-                                  fontWeight: theme.isBoldSans ? '700' : '600',
+                                  fontWeight: theme.fontBold ? undefined : ('600'),
                                   includeFontPadding: false,
                                 }}
                               >
@@ -812,7 +743,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                                 ? getPartColors(firstPart.kind, m.isPast).text
                                 : theme.text,
                             fontFamily: theme.fontBold,
-                            fontWeight: theme.isBoldSans ? '900' : '600',
+                            fontWeight: theme.fontBold ? undefined : ('600'),
                             letterSpacing: -0.5,
                             fontVariant: ['tabular-nums'],
                             includeFontPadding: false,
@@ -838,7 +769,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                               color: getPartColors(firstPart.kind, m.isPast)
                                 .text,
                               fontFamily: theme.fontMedium,
-                              fontWeight: theme.isBoldSans ? '700' : '600',
+                              fontWeight: theme.fontBold ? undefined : ('600'),
                               includeFontPadding: false,
                             }}
                           >
@@ -880,7 +811,7 @@ const styles = StyleSheet.create({
   },
   swipeWrapper: {
     position: 'relative',
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
   },
   deleteLeftWrap: {
     position: 'absolute',
@@ -889,13 +820,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
-    paddingLeft: 4,
   },
-  deletePill: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 12,
+  deleteCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },

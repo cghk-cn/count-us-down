@@ -225,7 +225,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                   fontSize: Math.round(15 * fontScale),
                   color: theme.text,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   includeFontPadding: false,
                 }}
               >
@@ -242,7 +242,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                     fontSize: Math.round(13 * fontScale),
                     color: theme.btnSaveText,
                     fontFamily: theme.fontBold,
-                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     includeFontPadding: false,
                   }}
                 >
@@ -271,7 +271,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                   color: theme.text,
                   borderBottomColor: theme.hairline,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   fontSize: Math.round(20 * fontScale),
                 },
               ]}
@@ -295,7 +295,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                     fontSize: Math.round(13 * fontScale),
                     color: theme.accent,
                     fontFamily: theme.fontMedium,
-                    fontWeight: theme.isBoldSans ? '700' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     fontVariant: ['tabular-nums'],
                     includeFontPadding: false,
                   }}
@@ -511,13 +511,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                         style={{
                           fontSize: Math.round(13 * fontScale),
                           fontFamily: active ? theme.fontBold : theme.fontRegular,
-                          fontWeight: theme.isBoldSans
-                            ? active
-                              ? '800'
-                              : '500'
-                            : active
-                            ? '600'
-                            : '400',
+                          fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                           color: active ? theme.badgeText : theme.textSecondary,
                           includeFontPadding: false,
                         }}
@@ -561,13 +555,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                         style={{
                           fontSize: Math.round(13 * fontScale),
                           fontFamily: active ? theme.fontBold : theme.fontRegular,
-                          fontWeight: theme.isBoldSans
-                            ? active
-                              ? '800'
-                              : '500'
-                            : active
-                            ? '600'
-                            : '400',
+                          fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                           color: active ? theme.badgeText : theme.textSecondary,
                           includeFontPadding: false,
                         }}
@@ -841,7 +829,7 @@ export const EventEditorModal: React.FC<EventEditorModalProps> = ({
                     color: theme.btnDangerText,
                     fontSize: Math.round(13 * fontScale),
                     fontFamily: theme.fontBold,
-                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     includeFontPadding: false,
                   }}
                 >

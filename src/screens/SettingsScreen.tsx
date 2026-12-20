@@ -198,7 +198,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           lineHeight: Math.round(30 * fontScale),
           color: theme.text,
           fontFamily: theme.fontBold,
-          fontWeight: theme.isBoldSans ? '900' : '600',
+          fontWeight: theme.fontBold ? undefined : ('600'),
           letterSpacing: 0.4,
           marginBottom: 14,
           includeFontPadding: false,
@@ -240,13 +240,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 style={{
                   fontSize: Math.round(14 * fontScale),
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans
-                    ? active
-                      ? '800'
-                      : '500'
-                    : active
-                    ? '600'
-                    : '400',
+                  fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                   color: active ? theme.text : theme.textMuted,
                   includeFontPadding: false,
                 }}
@@ -291,13 +285,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 style={{
                   fontSize: Math.round(14 * fontScale),
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans
-                    ? active
-                      ? '800'
-                      : '500'
-                    : active
-                    ? '600'
-                    : '400',
+                  fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                   color: active ? theme.text : theme.textMuted,
                   includeFontPadding: false,
                 }}
@@ -347,12 +335,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       : item.id === 'boldSans'
                       ? 'NotoSansSC_900Black'
                       : undefined,
-                  fontWeight:
-                    item.id === 'boldSans'
-                      ? '900'
-                      : active
-                      ? '600'
-                      : '400',
+                  fontWeight: item.id === 'system' ? (active ? '600' : '400') : undefined,
                   color: active ? theme.text : theme.textMuted,
                   includeFontPadding: false,
                 }}
@@ -412,13 +395,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     fontSize: Math.round(14 * fontScale),
                     lineHeight: Math.round(20 * fontScale),
                     fontFamily: active ? theme.fontBold : theme.fontRegular,
-                    fontWeight: theme.isBoldSans
-                      ? active
-                        ? '800'
-                        : '500'
-                      : active
-                      ? '600'
-                      : '400',
+                    fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                     color: theme.text,
                     includeFontPadding: false,
                   }}

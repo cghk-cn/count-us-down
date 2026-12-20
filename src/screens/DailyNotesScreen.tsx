@@ -100,7 +100,7 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
             fontSize: Math.round(22 * fontScale),
             color: theme.text,
             fontFamily: theme.fontBold,
-            fontWeight: theme.isBoldSans ? '900' : '600',
+            fontWeight: theme.fontBold ? undefined : ('600'),
             letterSpacing: 0.4,
             includeFontPadding: false,
           }}
@@ -118,7 +118,7 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
                 fontSize: Math.round(13 * fontScale),
                 color: theme.btnSoftText,
                 fontFamily: theme.fontMedium,
-                fontWeight: theme.isBoldSans ? '700' : '500',
+                fontWeight: theme.fontBold ? undefined : ('500'),
                 includeFontPadding: false,
               }}
             >
@@ -147,7 +147,7 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
                 fontSize: Math.round(13 * fontScale),
                 color: theme.accent,
                 fontFamily: theme.fontMedium,
-                fontWeight: theme.isBoldSans ? '700' : '600',
+                fontWeight: theme.fontBold ? undefined : ('600'),
                 includeFontPadding: false,
               }}
             >
@@ -203,13 +203,7 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
                         fontSize: Math.round(16 * fontScale),
                         color: active ? theme.text : theme.textSecondary,
                         fontFamily: active ? theme.fontBold : theme.fontRegular,
-                        fontWeight: theme.isBoldSans
-                          ? active
-                            ? '800'
-                            : '500'
-                          : active
-                          ? '700'
-                          : '400',
+                        fontWeight: theme.fontBold ? undefined : (active ? '700' : '400'),
                         fontVariant: ['tabular-nums'],
                         includeFontPadding: false,
                       }}
@@ -331,7 +325,7 @@ export const DailyNotesScreen: React.FC<DailyNotesScreenProps> = ({
                     fontSize: Math.round(16 * fontScale),
                     color: theme.text,
                     fontFamily: theme.fontBold,
-                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     includeFontPadding: false,
                   }}
                 >

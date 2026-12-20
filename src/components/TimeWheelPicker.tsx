@@ -85,7 +85,7 @@ const TimeCol: React.FC<TimeColProps> = ({
                   fontSize: Math.round((active ? 18 : 14) * fontScale),
                   color: active ? theme.text : theme.textMuted,
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
-                  fontWeight: theme.isBoldSans ? (active ? '800' : '500') : active ? '600' : '400',
+                  fontWeight: theme.fontBold ? undefined : (active ? '600' : '400'),
                   opacity: active ? 1 : 0.5,
                   includeFontPadding: false,
                   fontVariant: ['tabular-nums'],

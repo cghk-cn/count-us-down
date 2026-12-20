@@ -238,7 +238,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 ? event.textColor || '#FFFFFF'
                 : theme.posterHeaderText,
               fontFamily: theme.fontMedium,
-              fontWeight: theme.isBoldSans ? '700' : '600',
+              fontWeight: theme.fontBold ? undefined : ('600'),
               fontSize: Math.round(15 * fontScale),
               includeFontPadding: false,
             },
@@ -268,7 +268,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                     style={{
                       color: valColor,
                       fontFamily: theme.fontBold,
-                      fontWeight: theme.isBoldSans ? '900' : '700',
+                      fontWeight: theme.fontBold ? undefined : ('700'),
                       fontSize: Math.round(40 * fontScale),
                       lineHeight: Math.round(46 * fontScale),
                       letterSpacing: -1,
@@ -293,7 +293,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                       style={{
                         color: hasCardPhoto ? '#FFFFFF' : pColor.text,
                         fontFamily: theme.fontMedium,
-                        fontWeight: theme.isBoldSans ? '700' : '600',
+                        fontWeight: theme.fontBold ? undefined : ('600'),
                         fontSize: Math.round(12 * fontScale),
                         includeFontPadding: false,
                       }}
@@ -318,7 +318,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                       ? getPartColors(singlePart.kind).text
                       : mainTextColor,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '900' : '700',
+                  fontWeight: theme.fontBold ? undefined : ('700'),
                   fontSize: Math.round(78 * fontScale),
                   lineHeight: Math.round(88 * fontScale),
                   fontVariant: ['tabular-nums'],
@@ -498,7 +498,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                   fontSize: Math.round(13 * fontScale),
                   color: theme.btnSoftText,
                   fontFamily: theme.fontMedium,
-                  fontWeight: theme.isBoldSans ? '700' : '500',
+                  fontWeight: theme.fontBold ? undefined : ('500'),
                   includeFontPadding: false,
                 }}
               >
@@ -515,7 +515,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                   fontSize: Math.round(13 * fontScale),
                   color: theme.btnSaveText,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '900' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   includeFontPadding: false,
                 }}
               >

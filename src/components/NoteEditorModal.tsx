@@ -155,7 +155,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   fontSize: Math.round(15 * fontScale),
                   color: theme.text,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   includeFontPadding: false,
                 }}
               >
@@ -197,7 +197,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                       fontSize: Math.round(13 * fontScale),
                       color: theme.btnSaveText,
                       fontFamily: theme.fontBold,
-                      fontWeight: theme.isBoldSans ? '800' : '600',
+                      fontWeight: theme.fontBold ? undefined : ('600'),
                       includeFontPadding: false,
                     }}
                   >
@@ -234,7 +234,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                   fontSize: Math.round(14 * fontScale),
                   color: theme.accent,
                   fontFamily: theme.fontMedium,
-                  fontWeight: theme.isBoldSans ? '700' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   fontVariant: ['tabular-nums'],
                   includeFontPadding: false,
                 }}
@@ -270,7 +270,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                 {
                   color: theme.text,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontWeight: theme.fontBold ? undefined : ('600'),
                   fontSize: Math.round(20 * fontScale),
                 },
               ]}
@@ -336,7 +336,7 @@ export const NoteEditorModal: React.FC<NoteEditorModalProps> = ({
                     color: theme.btnDangerText,
                     fontSize: Math.round(13 * fontScale),
                     fontFamily: theme.fontBold,
-                    fontWeight: theme.isBoldSans ? '800' : '600',
+                    fontWeight: theme.fontBold ? undefined : ('600'),
                     includeFontPadding: false,
                   }}
                 >
