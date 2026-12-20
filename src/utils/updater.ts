@@ -1,6 +1,6 @@
 import { Linking, Platform } from 'react-native';
 
-export const APP_VERSION = '1.3.2';
+export const APP_VERSION = '1.3.3';
 export const GITHUB_OWNER = 'cghk-cn';
 export const GITHUB_REPO = 'count-us-down';
 
