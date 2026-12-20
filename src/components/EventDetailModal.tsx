@@ -260,13 +260,11 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
           <View style={styles.multiPartRow}>
             {display.parts.map((part) => {
               const pColor = getPartColors(part.kind);
-              const valColor =
-                event.textColor || (hasCardPhoto ? '#FFFFFF' : pColor.text);
               return (
                 <View key={part.kind} style={styles.partGroup}>
                   <Text
                     style={{
-                      color: valColor,
+                      color: mainTextColor,
                       fontFamily: theme.fontBold,
                       fontWeight: theme.fontBold ? undefined : ('700'),
                       fontSize: Math.round(40 * fontScale),
@@ -311,12 +309,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               style={[
                 styles.posterNumber,
                 {
-                  color:
-                    singlePart.kind !== 'day' &&
-                    !event.textColor &&
-                    !hasCardPhoto
-                      ? getPartColors(singlePart.kind).text
-                      : mainTextColor,
+                  color: mainTextColor,
                   fontFamily: theme.fontBold,
                   fontWeight: theme.fontBold ? undefined : ('700'),
                   fontSize: Math.round(78 * fontScale),

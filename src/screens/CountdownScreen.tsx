@@ -37,6 +37,7 @@ interface SwipeableCardProps {
   dangerColor: string;
   containerStyle?: object;
   onOpenChange: (id: string | null) => void;
+  onSwipeStateChange: (swiping: boolean) => void;
   onPress: () => void;
   onDelete: () => void;
   children: React.ReactNode;
@@ -51,6 +52,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   dangerColor,
   containerStyle,
   onOpenChange,
+  onSwipeStateChange,
   onPress,
   onDelete,
   children,
@@ -73,26 +75,40 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_, g) => {
-        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.3;
+      onStartShouldSetPanResponderCapture: () => false,
+      onMoveShouldSetPanResponderCapture: (_, g) => {
+        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.15;
         if (!isHorizontal) return false;
         if (isOpenRef.current) {
-          return g.dx < -6 || g.dx > 6;
+          return Math.abs(g.dx) > 5;
         }
-        return g.dx > 8;
+        return g.dx > 6;
+      },
+      onMoveShouldSetPanResponder: (_, g) => {
+        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.15;
+        if (!isHorizontal) return false;
+        if (isOpenRef.current) {
+          return Math.abs(g.dx) > 5;
+        }
+        return g.dx > 6;
+      },
+      onPanResponderGrant: () => {
+        onSwipeStateChange(true);
       },
       onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderMove: (_, g) => {
         const base = isOpenRef.current ? DELETE_WIDTH : 0;
-        const next = Math.max(0, Math.min(DELETE_WIDTH + 14, base + g.dx));
+        const next = Math.max(0, Math.min(DELETE_WIDTH + 18, base + g.dx));
         translateX.setValue(next);
       },
       onPanResponderRelease: (_, g) => {
+        onSwipeStateChange(false);
         const base = isOpenRef.current ? DELETE_WIDTH : 0;
         const finalX = base + g.dx;
         const shouldOpen = isOpenRef.current
-          ? !(g.dx < -16 || g.vx < -0.35 || finalX < DELETE_WIDTH * 0.65)
-          : finalX > DELETE_WIDTH * 0.45 || g.vx > 0.35;
+          ? !(g.dx < -14 || g.vx < -0.3 || finalX < DELETE_WIDTH * 0.65)
+          : finalX > DELETE_WIDTH * 0.4 || g.vx > 0.3;
 
         if (shouldOpen) {
           if (!isOpenRef.current && hapticsEnabled && Platform.OS !== 'web') {
@@ -116,6 +132,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
         }
       },
       onPanResponderTerminate: () => {
+        onSwipeStateChange(false);
         Animated.spring(translateX, {
           toValue: isOpenRef.current ? DELETE_WIDTH : 0,
           useNativeDriver: true,
@@ -200,6 +217,7 @@ interface CountdownScreenProps {
   onSelectEvent: (event: CountdownEvent) => void;
   onDeleteEvent: (id: string) => void;
   onAddEvent: () => void;
+  onSwipeStateChange?: (swiping: boolean) => void;
 }
 
 export const CountdownScreen: React.FC<CountdownScreenProps> = ({
@@ -212,9 +230,16 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
   onSelectEvent,
   onDeleteEvent,
   onAddEvent,
+  onSwipeStateChange,
 }) => {
   const [selectedCat, setSelectedCat] = useState<string>('all');
   const [openDeleteId, setOpenDeleteId] = useState<string | null>(null);
+  const [isCardSwiping, setIsCardSwiping] = useState(false);
+
+  const handleSwipeStateChange = (swiping: boolean) => {
+    setIsCardSwiping(swiping);
+    onSwipeStateChange?.(swiping);
+  };
 
   const pinnedHero = useMemo(
     () => events.find((e) => e.pinned) || events[0] || null,
@@ -325,8 +350,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                     style={{
                       fontSize: Math.round(34 * fontScale),
                       lineHeight: Math.round(40 * fontScale),
-                      color:
-                        pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : pc.text),
+                      color: numColor,
                       fontFamily: theme.fontBold,
                       fontWeight: theme.fontBold ? undefined : ('700'),
                       letterSpacing: -1,
@@ -370,12 +394,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                 style={{
                   fontSize: Math.round(58 * fontScale),
                   lineHeight: Math.round(64 * fontScale),
-                  color:
-                    firstPart.kind !== 'day' &&
-                    !pinnedHero.textColor &&
-                    !hasPhoto
-                      ? getPartColors(firstPart.kind, heroMetrics.isPast).text
-                      : numColor,
+                  color: numColor,
                   fontFamily: theme.fontBold,
                   fontWeight: theme.fontBold ? undefined : ('700'),
                   letterSpacing: -2,
@@ -445,6 +464,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
+      scrollEnabled={!isCardSwiping}
       onScrollBeginDrag={() => {
         if (openDeleteId) setOpenDeleteId(null);
       }}
@@ -483,6 +503,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
           dangerColor={theme.danger}
           containerStyle={{ marginBottom: 18 }}
           onOpenChange={setOpenDeleteId}
+          onSwipeStateChange={handleSwipeStateChange}
           onPress={() => onSelectEvent(pinnedHero)}
           onDelete={() => {
             setOpenDeleteId(null);
@@ -610,6 +631,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   borderBottomColor: theme.hairline,
                 }}
                 onOpenChange={setOpenDeleteId}
+                onSwipeStateChange={handleSwipeStateChange}
                 onPress={() => onSelectEvent(ev)}
                 onDelete={() => {
                   setOpenDeleteId(null);
@@ -696,7 +718,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                             <Text
                               style={{
                                 fontSize: Math.round(16 * fontScale),
-                                color: pc.text,
+                                color: theme.text,
                                 fontFamily: theme.fontBold,
                                 fontWeight: theme.fontBold ? undefined : ('600'),
                                 letterSpacing: -0.4,
@@ -738,10 +760,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                         <Text
                           style={{
                             fontSize: Math.round(21 * fontScale),
-                            color:
-                              firstPart.kind !== 'day'
-                                ? getPartColors(firstPart.kind, m.isPast).text
-                                : theme.text,
+                            color: theme.text,
                             fontFamily: theme.fontBold,
                             fontWeight: theme.fontBold ? undefined : ('600'),
                             letterSpacing: -0.5,

@@ -31,7 +31,7 @@ appJson.expo.version = '${VERSION}';
 fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2) + '\n');
 "
 
-if ! git diff --quiet; then
+if ! git diff --quiet -- src/utils/updater.ts app.json; then
   git add src/utils/updater.ts app.json
   git commit -m "chore: prepare release ${TAG} for ${GH_USER}/${REPO_NAME}"
 fi

@@ -88,6 +88,7 @@ function MainApp() {
     undefined
   );
   const [sharingNote, setSharingNote] = useState<DailyNote | null>(null);
+  const [pagerLocked, setPagerLocked] = useState(false);
 
   const tapHaptic = () => {
     if (settings.hapticsEnabled && Platform.OS !== 'web') {
@@ -383,6 +384,7 @@ function MainApp() {
         ref={pagerRef}
         horizontal
         pagingEnabled
+        scrollEnabled={!pagerLocked}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={handlePagerEnd}
         scrollEventThrottle={16}
@@ -398,6 +400,7 @@ function MainApp() {
             lang={settings.language}
             onSelectEvent={(ev) => setDetailEventId(ev.id)}
             onDeleteEvent={handleDeleteEvent}
+            onSwipeStateChange={setPagerLocked}
             onAddEvent={() => {
               setReturnToDetailId(null);
               setEditingEvent(null);
