@@ -12,6 +12,10 @@ export interface Translations {
   todayLabel: string;
   dayUnit: string;
   daysUnit: string;
+  monthUnit: string;
+  monthsUnit: string;
+  yearUnit: string;
+  yearsUnit: string;
   targetDateLabel: string;
   pinnedTag: string;
   allCategory: string;
@@ -98,6 +102,10 @@ export interface Translations {
   fontSmall: string;
   fontMedium: string;
   fontLarge: string;
+  fontStyleSection: string;
+  fontStyleSystem: string;
+  fontStyleSongti: string;
+  fontStyleBoldSans: string;
   themeSection: string;
   themeJapanese: string;
   themeJapaneseDesc: string;
@@ -151,10 +159,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     tabSettings: '風格',
 
     daysLeftPrefix: '距離',
-    daysPassedPrefix: '已經過',
+    daysPassedPrefix: '已經',
     todayLabel: '就在今天',
     dayUnit: '天',
     daysUnit: '天',
+    monthUnit: '個月',
+    monthsUnit: '個月',
+    yearUnit: '年',
+    yearsUnit: '年',
     targetDateLabel: '日期',
     pinnedTag: '置頂',
     allCategory: '全部',
@@ -241,6 +253,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     fontSmall: '小',
     fontMedium: '中',
     fontLarge: '大',
+    fontStyleSection: '字體',
+    fontStyleSystem: '跟隨系統',
+    fontStyleSongti: '宋體',
+    fontStyleBoldSans: '粗黑體',
     themeSection: '極簡視覺風格',
     themeJapanese: '日系無印',
     themeJapaneseDesc: '暖白紙感 · 日系宋體',
@@ -292,10 +308,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     tabSettings: '风格',
 
     daysLeftPrefix: '距离',
-    daysPassedPrefix: '已经过',
+    daysPassedPrefix: '已经',
     todayLabel: '就在今天',
     dayUnit: '天',
     daysUnit: '天',
+    monthUnit: '个月',
+    monthsUnit: '个月',
+    yearUnit: '年',
+    yearsUnit: '年',
     targetDateLabel: '日期',
     pinnedTag: '置顶',
     allCategory: '全部',
@@ -382,6 +402,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     fontSmall: '小',
     fontMedium: '中',
     fontLarge: '大',
+    fontStyleSection: '字体',
+    fontStyleSystem: '跟随系统',
+    fontStyleSongti: '宋体',
+    fontStyleBoldSans: '粗黑体',
     themeSection: '极简视觉风格',
     themeJapanese: '日系无印',
     themeJapaneseDesc: '暖白纸感 · 日系宋体',
@@ -437,6 +461,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     todayLabel: 'Today',
     dayUnit: 'day',
     daysUnit: 'days',
+    monthUnit: 'month',
+    monthsUnit: 'months',
+    yearUnit: 'year',
+    yearsUnit: 'years',
     targetDateLabel: 'Date',
     pinnedTag: 'Pinned',
     allCategory: 'All',
@@ -523,6 +551,10 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
     fontSmall: 'Small',
     fontMedium: 'Medium',
     fontLarge: 'Large',
+    fontStyleSection: 'Font',
+    fontStyleSystem: 'System',
+    fontStyleSongti: 'Serif',
+    fontStyleBoldSans: 'Bold Sans',
     themeSection: 'Minimal Aesthetic',
     themeJapanese: 'Japanese Muji',
     themeJapaneseDesc: 'Warm paper · Mincho serif',

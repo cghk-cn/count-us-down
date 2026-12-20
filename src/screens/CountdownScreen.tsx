@@ -1,14 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   ImageBackground,
+  PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { CountdownEvent, LanguageCode } from '../types';
+import { CountdownEvent, DisplayUnit, LanguageCode } from '../types';
 import { MinimalTheme } from '../theme/styles';
 import {
   formatLocalizedDate,
@@ -16,15 +20,209 @@ import {
   Translations,
 } from '../i18n/translations';
 import { CATEGORY_KEYS } from '../data/seedData';
-import { computeCountdown } from '../utils/dateEngine';
+import {
+  computeCountdown,
+  formatCountdownDisplay,
+} from '../utils/dateEngine';
+
+const DELETE_WIDTH = 82;
+
+interface SwipeableCardProps {
+  id: string;
+  isOpen: boolean;
+  borderRadius: number;
+  deleteLabel: string;
+  hapticsEnabled: boolean;
+  fontFamily?: string;
+  fontSize: number;
+  containerStyle?: object;
+  onOpenChange: (id: string | null) => void;
+  onPress: () => void;
+  onDelete: () => void;
+  children: React.ReactNode;
+}
+
+const SwipeableCard: React.FC<SwipeableCardProps> = ({
+  id,
+  isOpen,
+  borderRadius,
+  deleteLabel,
+  hapticsEnabled,
+  fontFamily,
+  fontSize,
+  containerStyle,
+  onOpenChange,
+  onPress,
+  onDelete,
+  children,
+}) => {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const armedRef = useRef(false);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isOpenRef = useRef(isOpen);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    if (!isOpen) {
+      Animated.spring(translateX, {
+        toValue: 0,
+        useNativeDriver: true,
+        damping: 24,
+        stiffness: 260,
+      }).start();
+    }
+  }, [isOpen, translateX]);
+
+  const clearTimer = () => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearTimer(), []);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) => {
+        if (isOpenRef.current && Math.abs(g.dx) > 6) {
+          return true;
+        }
+        return (
+          armedRef.current &&
+          Math.abs(g.dx) > 4 &&
+          Math.abs(g.dx) > Math.abs(g.dy)
+        );
+      },
+      onPanResponderTerminationRequest: () => !armedRef.current,
+      onPanResponderMove: (_, g) => {
+        const base = isOpenRef.current ? -DELETE_WIDTH : 0;
+        const next = Math.max(-DELETE_WIDTH - 14, Math.min(0, base + g.dx));
+        translateX.setValue(next);
+      },
+      onPanResponderRelease: (_, g) => {
+        clearTimer();
+        const wasArmed = armedRef.current;
+        armedRef.current = false;
+
+        const base = isOpenRef.current ? -DELETE_WIDTH : 0;
+        const finalX = base + g.dx;
+        if (finalX < -DELETE_WIDTH / 2 || (wasArmed && g.vx < -0.45)) {
+          onOpenChange(id);
+          Animated.spring(translateX, {
+            toValue: -DELETE_WIDTH,
+            useNativeDriver: true,
+            damping: 22,
+            stiffness: 240,
+          }).start();
+        } else {
+          onOpenChange(null);
+          Animated.spring(translateX, {
+            toValue: 0,
+            useNativeDriver: true,
+            damping: 24,
+            stiffness: 260,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        clearTimer();
+        armedRef.current = false;
+        Animated.spring(translateX, {
+          toValue: isOpenRef.current ? -DELETE_WIDTH : 0,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
+
+  const handlePressIn = () => {
+    clearTimer();
+    longPressTimerRef.current = setTimeout(() => {
+      armedRef.current = true;
+      if (hapticsEnabled && Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+    }, 200);
+  };
+
+  const handlePressOut = () => {
+    clearTimer();
+    // Slight delay so PanResponder can check armedRef on release
+    setTimeout(() => {
+      if (!isOpenRef.current) {
+        armedRef.current = false;
+      }
+    }, 60);
+  };
+
+  const handleCardPress = () => {
+    clearTimer();
+    if (isOpenRef.current) {
+      onOpenChange(null);
+      Animated.spring(translateX, {
+        toValue: 0,
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    onPress();
+  };
+
+  return (
+    <View style={[styles.swipeWrapper, containerStyle, { borderRadius }]}>
+      <Pressable
+        onPress={onDelete}
+        style={[
+          styles.deleteUnderlay,
+          {
+            width: DELETE_WIDTH + 16,
+            borderTopRightRadius: borderRadius,
+            borderBottomRightRadius: borderRadius,
+          },
+        ]}
+      >
+        <Text
+          style={{
+            color: '#FFFFFF',
+            fontSize,
+            fontFamily,
+            fontWeight: '700',
+            paddingLeft: 12,
+            includeFontPadding: false,
+          }}
+        >
+          {deleteLabel}
+        </Text>
+      </Pressable>
+
+      <Animated.View
+        {...panResponder.panHandlers}
+        style={{ transform: [{ translateX }] }}
+      >
+        <Pressable
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          onPress={handleCardPress}
+          delayLongPress={200}
+        >
+          {children}
+        </Pressable>
+      </Animated.View>
+    </View>
+  );
+};
 
 interface CountdownScreenProps {
   events: CountdownEvent[];
   theme: MinimalTheme;
   fontScale: number;
+  hapticsEnabled: boolean;
   t: Translations;
   lang: LanguageCode;
   onSelectEvent: (event: CountdownEvent) => void;
+  onDeleteEvent: (id: string) => void;
   onAddEvent: () => void;
 }
 
@@ -32,12 +230,15 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
   events,
   theme,
   fontScale,
+  hapticsEnabled,
   t,
   lang,
   onSelectEvent,
+  onDeleteEvent,
   onAddEvent,
 }) => {
   const [selectedCat, setSelectedCat] = useState<string>('all');
+  const [openDeleteId, setOpenDeleteId] = useState<string | null>(null);
 
   const pinnedHero = useMemo(
     () => events.find((e) => e.pinned) || events[0] || null,
@@ -62,16 +263,58 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       });
   }, [events, selectedCat, pinnedHero]);
 
+  const unitLabels = useMemo(
+    () => ({
+      dayUnit: t.dayUnit,
+      daysUnit: t.daysUnit,
+      monthUnit: t.monthUnit,
+      monthsUnit: t.monthsUnit,
+      yearUnit: t.yearUnit,
+      yearsUnit: t.yearsUnit,
+    }),
+    [t]
+  );
+
+  const getUnitColors = (unit: DisplayUnit | undefined, isPast: boolean) => {
+    if (unit === 'months') {
+      return { bg: theme.monthsBg, text: theme.monthsText };
+    }
+    if (unit === 'yearsMonths') {
+      return { bg: theme.yearsMonthsBg, text: theme.yearsMonthsText };
+    }
+    if (isPast) {
+      return { bg: theme.countupBg, text: theme.countupText };
+    }
+    return { bg: theme.badgeBg, text: theme.badgeText };
+  };
+
   const heroMetrics = pinnedHero ? computeCountdown(pinnedHero) : null;
+  const heroDisplay =
+    pinnedHero && heroMetrics
+      ? formatCountdownDisplay(
+          heroMetrics.absDays,
+          pinnedHero.displayUnit,
+          lang,
+          unitLabels
+        )
+      : null;
 
   const renderHeroContent = () => {
-    if (!pinnedHero || !heroMetrics) return null;
+    if (!pinnedHero || !heroMetrics || !heroDisplay) return null;
     const hasPhoto = Boolean(
       pinnedHero.cardBackgroundImageUri || pinnedHero.backgroundImageUri
     );
     const titleColor = hasPhoto ? '#FFFFFF' : theme.textSecondary;
     const numColor = pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : theme.text);
     const dateColor = hasPhoto ? 'rgba(255,255,255,0.84)' : theme.textMuted;
+    const heroUnitColors = getUnitColors(pinnedHero.displayUnit, heroMetrics.isPast);
+    const unitAccentColor =
+      pinnedHero.textColor ||
+      (hasPhoto
+        ? '#FFFFFF'
+        : pinnedHero.displayUnit && pinnedHero.displayUnit !== 'days'
+        ? heroUnitColors.text
+        : theme.accent);
 
     return (
       <View style={styles.heroContent}>
@@ -104,29 +347,41 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         <View style={styles.heroNumRow}>
           <Text
             style={{
-              fontSize: Math.round(58 * fontScale),
-              lineHeight: Math.round(64 * fontScale),
-              color: numColor,
+              fontSize: heroDisplay.isCombined
+                ? Math.round(38 * fontScale)
+                : Math.round(58 * fontScale),
+              lineHeight: heroDisplay.isCombined
+                ? Math.round(46 * fontScale)
+                : Math.round(64 * fontScale),
+              color:
+                pinnedHero.displayUnit &&
+                pinnedHero.displayUnit !== 'days' &&
+                !pinnedHero.textColor &&
+                !hasPhoto
+                  ? heroUnitColors.text
+                  : numColor,
               fontFamily: theme.fontBold,
               fontWeight: theme.isBoldSans ? '900' : '700',
-              letterSpacing: -2,
+              letterSpacing: heroDisplay.isCombined ? -0.5 : -2,
               fontVariant: ['tabular-nums'],
               includeFontPadding: false,
             }}
           >
-            {heroMetrics.absDays}
+            {heroDisplay.value}
           </Text>
-          <Text
-            style={{
-              fontSize: Math.round(14 * fontScale),
-              color: pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : theme.accent),
-              fontFamily: theme.fontMedium,
-              fontWeight: theme.isBoldSans ? '800' : '600',
-              includeFontPadding: false,
-            }}
-          >
-            {heroMetrics.absDays === 1 ? t.dayUnit : t.daysUnit}
-          </Text>
+          {heroDisplay.unitLabel ? (
+            <Text
+              style={{
+                fontSize: Math.round(14 * fontScale),
+                color: unitAccentColor,
+                fontFamily: theme.fontMedium,
+                fontWeight: theme.isBoldSans ? '800' : '600',
+                includeFontPadding: false,
+              }}
+            >
+              {heroDisplay.unitLabel}
+            </Text>
+          ) : null}
         </View>
 
         {pinnedHero.note ? (
@@ -168,6 +423,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
+      onScrollBeginDrag={() => {
+        if (openDeleteId) setOpenDeleteId(null);
+      }}
     >
       {/* Minimal Header */}
       <View style={styles.header}>
@@ -194,38 +452,55 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
 
       {/* Pinned Hero */}
       {pinnedHero && heroMetrics && selectedCat === 'all' ? (
-        <Pressable
+        <SwipeableCard
+          id={pinnedHero.id}
+          isOpen={openDeleteId === pinnedHero.id}
+          borderRadius={theme.isSharp ? 2 : 12}
+          deleteLabel={t.delete}
+          hapticsEnabled={hapticsEnabled}
+          fontFamily={theme.fontMedium}
+          fontSize={Math.round(14 * fontScale)}
+          containerStyle={{
+            marginBottom: 18,
+            ...(theme.useSoftShadow
+              ? {
+                  shadowColor: '#000',
+                  shadowOpacity: 0.04,
+                  shadowRadius: 16,
+                  shadowOffset: { width: 0, height: 6 },
+                  elevation: 2,
+                }
+              : {}),
+          }}
+          onOpenChange={setOpenDeleteId}
           onPress={() => onSelectEvent(pinnedHero)}
-          style={({ pressed }) => [
-            styles.heroBlock,
-            {
-              backgroundColor: theme.surface,
-              borderRadius: theme.isSharp ? 2 : 12,
-              opacity: pressed ? 0.92 : 1,
-              ...(theme.useSoftShadow
-                ? {
-                    shadowColor: '#000',
-                    shadowOpacity: 0.04,
-                    shadowRadius: 16,
-                    shadowOffset: { width: 0, height: 6 },
-                    elevation: 2,
-                  }
-                : {}),
-            },
-          ]}
+          onDelete={() => {
+            setOpenDeleteId(null);
+            onDeleteEvent(pinnedHero.id);
+          }}
         >
-          {heroBgUri ? (
-            <ImageBackground
-              source={{ uri: heroBgUri }}
-              style={{ width: '100%' }}
-              resizeMode="cover"
-            >
-              <View style={styles.heroScrim}>{renderHeroContent()}</View>
-            </ImageBackground>
-          ) : (
-            renderHeroContent()
-          )}
-        </Pressable>
+          <View
+            style={[
+              styles.heroBlock,
+              {
+                backgroundColor: theme.surface,
+                borderRadius: theme.isSharp ? 2 : 12,
+              },
+            ]}
+          >
+            {heroBgUri ? (
+              <ImageBackground
+                source={{ uri: heroBgUri }}
+                style={{ width: '100%' }}
+                resizeMode="cover"
+              >
+                <View style={styles.heroScrim}>{renderHeroContent()}</View>
+              </ImageBackground>
+            ) : (
+              renderHeroContent()
+            )}
+          </View>
+        </SwipeableCard>
       ) : null}
 
       {/* Minimal Underline Category Strip */}
@@ -276,7 +551,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         })}
       </ScrollView>
 
-      {/* Slimmer Days-Matter List with Note Subtitle */}
+      {/* Slimmer Days-Matter List with Note Subtitle & Long-Press Swipe Delete */}
       {events.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text
@@ -294,129 +569,183 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         <View style={styles.listWrap}>
           {listEvents.map((ev) => {
             const m = computeCountdown(ev);
-            const unitBg = m.isPast ? theme.countupBg : theme.badgeBg;
-            const unitText = m.isPast ? theme.countupText : theme.badgeText;
+            const display = formatCountdownDisplay(
+              m.absDays,
+              ev.displayUnit,
+              lang,
+              unitLabels
+            );
+            const { bg: unitBg, text: unitText } = getUnitColors(
+              ev.displayUnit,
+              m.isPast
+            );
+            const rowRadius = theme.useSoftShadow ? 10 : 0;
 
             return (
-              <Pressable
+              <SwipeableCard
                 key={ev.id}
+                id={ev.id}
+                isOpen={openDeleteId === ev.id}
+                borderRadius={rowRadius}
+                deleteLabel={t.delete}
+                hapticsEnabled={hapticsEnabled}
+                fontFamily={theme.fontMedium}
+                fontSize={Math.round(13 * fontScale)}
+                containerStyle={{
+                  marginBottom: theme.useSoftShadow ? 7 : 0,
+                  borderBottomWidth: theme.useSoftShadow
+                    ? 0
+                    : StyleSheet.hairlineWidth,
+                  borderBottomColor: theme.hairline,
+                  ...(theme.useSoftShadow
+                    ? {
+                        shadowColor: '#000',
+                        shadowOpacity: 0.03,
+                        shadowRadius: 8,
+                        shadowOffset: { width: 0, height: 3 },
+                        elevation: 1,
+                      }
+                    : {}),
+                }}
+                onOpenChange={setOpenDeleteId}
                 onPress={() => onSelectEvent(ev)}
-                style={({ pressed }) => [
-                  styles.rowItem,
-                  {
-                    backgroundColor: theme.useSoftShadow
-                      ? theme.surface
-                      : 'transparent',
-                    borderBottomWidth: theme.useSoftShadow
-                      ? 0
-                      : StyleSheet.hairlineWidth,
-                    borderBottomColor: theme.hairline,
-                    borderRadius: theme.useSoftShadow ? 10 : 0,
-                    marginBottom: theme.useSoftShadow ? 7 : 0,
-                    paddingHorizontal: theme.useSoftShadow ? 14 : 2,
-                    opacity: pressed ? 0.72 : 1,
-                    ...(theme.useSoftShadow
-                      ? {
-                          shadowColor: '#000',
-                          shadowOpacity: 0.03,
-                          shadowRadius: 8,
-                          shadowOffset: { width: 0, height: 3 },
-                          elevation: 1,
-                        }
-                      : {}),
-                  },
-                ]}
+                onDelete={() => {
+                  setOpenDeleteId(null);
+                  onDeleteEvent(ev.id);
+                }}
               >
-                <View style={styles.rowLeft}>
-                  <View style={styles.rowTitleLine}>
-                    <Text
-                      style={{
-                        fontSize: Math.round(15 * fontScale),
-                        lineHeight: Math.round(20 * fontScale),
-                        color: theme.text,
-                        fontFamily: theme.fontMedium,
-                        fontWeight: theme.isBoldSans ? '700' : '500',
-                        flexShrink: 1,
-                        includeFontPadding: false,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {ev.title}
-                    </Text>
-                    {ev.reminderEnabled ? (
-                      <Ionicons
-                        name="notifications-outline"
-                        size={12}
-                        color={theme.accent}
-                      />
-                    ) : null}
-                  </View>
+                <View
+                  style={[
+                    styles.rowItem,
+                    {
+                      backgroundColor: theme.useSoftShadow
+                        ? theme.surface
+                        : theme.bg,
+                      borderRadius: rowRadius,
+                      paddingHorizontal: theme.useSoftShadow ? 14 : 2,
+                    },
+                  ]}
+                >
+                  <View style={styles.rowLeft}>
+                    <View style={styles.rowTitleLine}>
+                      <Text
+                        style={{
+                          fontSize: Math.round(15 * fontScale),
+                          lineHeight: Math.round(20 * fontScale),
+                          color: theme.text,
+                          fontFamily: theme.fontMedium,
+                          fontWeight: theme.isBoldSans ? '700' : '500',
+                          flexShrink: 1,
+                          includeFontPadding: false,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {ev.title}
+                      </Text>
+                      {ev.reminderEnabled ? (
+                        <Ionicons
+                          name="notifications-outline"
+                          size={12}
+                          color={theme.accent}
+                        />
+                      ) : null}
+                    </View>
 
-                  {ev.note ? (
+                    {ev.note ? (
+                      <Text
+                        style={{
+                          fontSize: Math.round(11.5 * fontScale),
+                          lineHeight: Math.round(16 * fontScale),
+                          color: theme.textSecondary,
+                          fontFamily: theme.fontRegular,
+                          includeFontPadding: false,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {ev.note}
+                      </Text>
+                    ) : null}
+
                     <Text
                       style={{
-                        fontSize: Math.round(11.5 * fontScale),
-                        lineHeight: Math.round(16 * fontScale),
-                        color: theme.textSecondary,
+                        fontSize: Math.round(11 * fontScale),
+                        lineHeight: Math.round(15 * fontScale),
+                        color: theme.textMuted,
                         fontFamily: theme.fontRegular,
                         includeFontPadding: false,
                       }}
-                      numberOfLines={1}
                     >
-                      {ev.note}
-                    </Text>
-                  ) : null}
-
-                  <Text
-                    style={{
-                      fontSize: Math.round(11 * fontScale),
-                      lineHeight: Math.round(15 * fontScale),
-                      color: theme.textMuted,
-                      fontFamily: theme.fontRegular,
-                      includeFontPadding: false,
-                    }}
-                  >
-                    {formatLocalizedDate(m.effectiveDateStr, lang)}
-                  </Text>
-                </View>
-
-                <View style={styles.rowRight}>
-                  <Text
-                    style={{
-                      fontSize: Math.round(21 * fontScale),
-                      color: theme.text,
-                      fontFamily: theme.fontBold,
-                      fontWeight: theme.isBoldSans ? '800' : '600',
-                      letterSpacing: -0.5,
-                      fontVariant: ['tabular-nums'],
-                      includeFontPadding: false,
-                    }}
-                  >
-                    {m.absDays}
-                  </Text>
-                  <View
-                    style={[
-                      styles.unitChip,
-                      {
-                        backgroundColor: unitBg,
-                        borderRadius: theme.isSharp ? 2 : 5,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        fontSize: Math.round(10.5 * fontScale),
-                        color: unitText,
-                        fontFamily: theme.fontMedium,
-                        fontWeight: theme.isBoldSans ? '800' : '600',
-                        includeFontPadding: false,
-                      }}
-                    >
-                      {m.absDays === 1 ? t.dayUnit : t.daysUnit}
+                      {formatLocalizedDate(m.effectiveDateStr, lang)}
                     </Text>
                   </View>
+
+                  <View style={styles.rowRight}>
+                    {display.isCombined ? (
+                      <View
+                        style={[
+                          styles.unitChip,
+                          {
+                            backgroundColor: unitBg,
+                            borderRadius: theme.isSharp ? 2 : 6,
+                            paddingHorizontal: 9,
+                            paddingVertical: 4,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: Math.round(13.5 * fontScale),
+                            color: unitText,
+                            fontFamily: theme.fontBold,
+                            fontWeight: theme.isBoldSans ? '800' : '600',
+                            fontVariant: ['tabular-nums'],
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {display.value}
+                        </Text>
+                      </View>
+                    ) : (
+                      <>
+                        <Text
+                          style={{
+                            fontSize: Math.round(21 * fontScale),
+                            color: theme.text,
+                            fontFamily: theme.fontBold,
+                            fontWeight: theme.isBoldSans ? '800' : '600',
+                            letterSpacing: -0.5,
+                            fontVariant: ['tabular-nums'],
+                            includeFontPadding: false,
+                          }}
+                        >
+                          {display.value}
+                        </Text>
+                        <View
+                          style={[
+                            styles.unitChip,
+                            {
+                              backgroundColor: unitBg,
+                              borderRadius: theme.isSharp ? 2 : 5,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              fontSize: Math.round(10.5 * fontScale),
+                              color: unitText,
+                              fontFamily: theme.fontMedium,
+                              fontWeight: theme.isBoldSans ? '800' : '600',
+                              includeFontPadding: false,
+                            }}
+                          >
+                            {display.unitLabel}
+                          </Text>
+                        </View>
+                      </>
+                    )}
+                  </View>
                 </View>
-              </Pressable>
+              </SwipeableCard>
             );
           })}
         </View>
@@ -445,9 +774,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  swipeWrapper: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  deleteUnderlay: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroBlock: {
     overflow: 'hidden',
-    marginBottom: 18,
   },
   heroScrim: {
     backgroundColor: 'rgba(0,0,0,0.42)',

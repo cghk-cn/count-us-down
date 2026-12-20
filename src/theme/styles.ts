@@ -1,4 +1,4 @@
-import { AestheticThemeId, FontSizePreset } from '../types';
+import { AestheticThemeId, FontSizePreset, FontStylePreset } from '../types';
 
 export interface MinimalTheme {
   id: AestheticThemeId;
@@ -14,6 +14,10 @@ export interface MinimalTheme {
   accentText: string;
   badgeBg: string;
   badgeText: string;
+  monthsBg: string;
+  monthsText: string;
+  yearsMonthsBg: string;
+  yearsMonthsText: string;
   countupBg: string;
   countupText: string;
   posterHeaderBg: string;
@@ -57,6 +61,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#EAE4DA',
     badgeText: '#5C4734',
+    monthsBg: '#ECE6D6',
+    monthsText: '#6F5A2E',
+    yearsMonthsBg: '#EFE2DC',
+    yearsMonthsText: '#7C4E3E',
     countupBg: '#E6ECE6',
     countupText: '#3B5C47',
     posterHeaderBg: '#7D634B',
@@ -92,6 +100,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#F4EDE8',
     badgeText: '#846A5B',
+    monthsBg: '#F3ECE0',
+    monthsText: '#866D49',
+    yearsMonthsBg: '#F2E8EA',
+    yearsMonthsText: '#8A606A',
     countupBg: '#EDF3EE',
     countupText: '#5A7D65',
     posterHeaderBg: '#B79F90',
@@ -127,6 +139,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#DFF0E7',
     badgeText: '#1F6E47',
+    monthsBg: '#DFEFEF',
+    monthsText: '#1E6B6B',
+    yearsMonthsBg: '#E7F0DD',
+    yearsMonthsText: '#4A6E26',
     countupBg: '#E5EEF5',
     countupText: '#2B6282',
     posterHeaderBg: '#2D8A5B',
@@ -162,6 +178,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#DDEEF7',
     badgeText: '#1E6486',
+    monthsBg: '#DFEEF0',
+    monthsText: '#1F6973',
+    yearsMonthsBg: '#E4E8F6',
+    yearsMonthsText: '#3B538F',
     countupBg: '#E5EEF5',
     countupText: '#2B6282',
     posterHeaderBg: '#2D7FA8',
@@ -197,6 +217,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#F9E3EA',
     badgeText: '#9E4A66',
+    monthsBg: '#F7E4E1',
+    monthsText: '#9E5348',
+    yearsMonthsBg: '#F1E3F5',
+    yearsMonthsText: '#7F4C8F',
     countupBg: '#F7E9ED',
     countupText: '#A4506A',
     posterHeaderBg: '#C46A85',
@@ -232,6 +256,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#09090B',
     badgeBg: '#D9FF00',
     badgeText: '#09090B',
+    monthsBg: '#A6FF00',
+    monthsText: '#09090B',
+    yearsMonthsBg: '#FFE600',
+    yearsMonthsText: '#09090B',
     countupBg: '#24242C',
     countupText: '#E4E4E7',
     posterHeaderBg: '#16161B',
@@ -267,6 +295,10 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     accentText: '#FFFFFF',
     badgeBg: '#111111',
     badgeText: '#FFFFFF',
+    monthsBg: '#333333',
+    monthsText: '#FFFFFF',
+    yearsMonthsBg: '#555555',
+    yearsMonthsText: '#FFFFFF',
     countupBg: '#EFEFEF',
     countupText: '#333333',
     posterHeaderBg: '#111111',
@@ -289,6 +321,40 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     useSoftShadow: false,
   },
 };
+
+export function applyFontStyle(
+  base: MinimalTheme,
+  fontStyle?: FontStylePreset
+): MinimalTheme {
+  if (fontStyle === 'system') {
+    return {
+      ...base,
+      fontRegular: undefined,
+      fontMedium: undefined,
+      fontBold: undefined,
+      isBoldSans: false,
+    };
+  }
+  if (fontStyle === 'boldSans') {
+    return {
+      ...base,
+      fontRegular: undefined,
+      fontMedium: undefined,
+      fontBold: undefined,
+      isBoldSans: true,
+    };
+  }
+  if (fontStyle === 'songti') {
+    return {
+      ...base,
+      fontRegular: SONGTI_REG,
+      fontMedium: SONGTI_SEMI,
+      fontBold: SONGTI_BOLD,
+      isBoldSans: false,
+    };
+  }
+  return base;
+}
 
 export function getFontScale(preset: FontSizePreset): number {
   switch (preset) {

@@ -34,9 +34,14 @@ import {
   saveNotes,
   saveSettings,
 } from './src/storage/localStore';
-import { getFontScale, MINIMAL_THEMES } from './src/theme/styles';
+import {
+  applyFontStyle,
+  getFontScale,
+  MINIMAL_THEMES,
+} from './src/theme/styles';
 import { TRANSLATIONS } from './src/i18n/translations';
 import { syncAllEventNotifications } from './src/utils/notifications';
+import { nextDisplayUnit } from './src/utils/dateEngine';
 import {
   configureDynamicAppIcon,
   stopDynamicAppIcon,
@@ -168,10 +173,10 @@ function MainApp() {
     activeIndex,
   ]);
 
-  const theme = useMemo(
-    () => MINIMAL_THEMES[settings.themeId] ?? MINIMAL_THEMES.japanese,
-    [settings.themeId]
-  );
+  const theme = useMemo(() => {
+    const base = MINIMAL_THEMES[settings.themeId] ?? MINIMAL_THEMES.japanese;
+    return applyFontStyle(base, settings.fontStyle);
+  }, [settings.themeId, settings.fontStyle]);
 
   const fontScale = useMemo(
     () => getFontScale(settings.fontSize),
@@ -252,6 +257,17 @@ function MainApp() {
           : e
       );
     });
+  };
+
+  const handleCycleDisplayUnit = (id: string) => {
+    tapHaptic();
+    updateEvents((prev) =>
+      prev.map((e) =>
+        e.id === id
+          ? { ...e, displayUnit: nextDisplayUnit(e.displayUnit) }
+          : e
+      )
+    );
   };
 
   const handleSaveNote = (saved: DailyNote) => {
@@ -373,9 +389,11 @@ function MainApp() {
             events={events}
             theme={theme}
             fontScale={fontScale}
+            hapticsEnabled={settings.hapticsEnabled}
             t={t}
             lang={settings.language}
             onSelectEvent={(ev) => setDetailEventId(ev.id)}
+            onDeleteEvent={handleDeleteEvent}
             onAddEvent={() => {
               setReturnToDetailId(null);
               setEditingEvent(null);
@@ -492,6 +510,9 @@ function MainApp() {
         }}
         onTogglePin={() => {
           if (detailEvent) handleTogglePinEvent(detailEvent.id);
+        }}
+        onCycleDisplayUnit={() => {
+          if (detailEvent) handleCycleDisplayUnit(detailEvent.id);
         }}
       />
 

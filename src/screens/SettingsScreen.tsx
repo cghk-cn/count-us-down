@@ -24,6 +24,7 @@ import {
   CountdownEvent,
   DailyNote,
   FontSizePreset,
+  FontStylePreset,
   LanguageCode,
 } from '../types';
 import { MINIMAL_THEMES, MinimalTheme } from '../theme/styles';
@@ -86,6 +87,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     { id: 'small', label: t.fontSmall },
     { id: 'medium', label: t.fontMedium },
     { id: 'large', label: t.fontLarge },
+  ];
+
+  const fontStyleOptions: { id: FontStylePreset; label: string }[] = [
+    { id: 'system', label: t.fontStyleSystem },
+    { id: 'songti', label: t.fontStyleSongti },
+    { id: 'boldSans', label: t.fontStyleBoldSans },
   ];
 
   const themeRows: {
@@ -302,6 +309,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         })}
       </View>
 
+      {/* Font Style Switcher */}
+      <Text
+        style={[
+          styles.sectionHeader,
+          {
+            color: theme.textMuted,
+            fontFamily: theme.fontRegular,
+            fontSize: Math.round(12 * fontScale),
+            includeFontPadding: false,
+          },
+        ]}
+      >
+        {t.fontStyleSection}
+      </Text>
+      <View style={[styles.tabRow, { borderBottomColor: theme.hairline }]}>
+        {fontStyleOptions.map((item) => {
+          const active = (settings.fontStyle ?? 'songti') === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => onUpdateSettings({ fontStyle: item.id })}
+              style={[
+                styles.tabBtn,
+                active && {
+                  borderBottomWidth: 2,
+                  borderBottomColor: theme.accent,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  fontSize: Math.round(14 * fontScale),
+                  fontFamily:
+                    item.id === 'songti' ? 'NotoSerifSC_700Bold' : undefined,
+                  fontWeight:
+                    item.id === 'boldSans'
+                      ? '800'
+                      : active
+                      ? '600'
+                      : '400',
+                  color: active ? theme.text : theme.textMuted,
+                  includeFontPadding: false,
+                }}
+              >
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       {/* Compact Minimal Aesthetic Themes */}
       <Text
         style={[
@@ -500,18 +558,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }}
           >
             {t.dynamicIconRow}
-          </Text>
-          <Text
-            style={{
-              fontSize: Math.round(11.5 * fontScale),
-              lineHeight: Math.round(17 * fontScale),
-              color: theme.textMuted,
-              fontFamily: theme.fontRegular,
-              marginTop: 2,
-              includeFontPadding: false,
-            }}
-          >
-            {t.dynamicIconDesc(todayDay)}
           </Text>
         </View>
         <Switch

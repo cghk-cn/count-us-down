@@ -20,7 +20,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { CountdownEvent, LanguageCode } from '../types';
 import { MinimalTheme } from '../theme/styles';
 import { formatLocalizedDate, Translations } from '../i18n/translations';
-import { computeCountdown } from '../utils/dateEngine';
+import {
+  computeCountdown,
+  formatCountdownDisplay,
+} from '../utils/dateEngine';
 
 interface EventDetailModalProps {
   visible: boolean;
@@ -32,6 +35,7 @@ interface EventDetailModalProps {
   onClose: () => void;
   onEdit: () => void;
   onTogglePin: () => void;
+  onCycleDisplayUnit: () => void;
 }
 
 export const EventDetailModal: React.FC<EventDetailModalProps> = ({
@@ -44,6 +48,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   onClose,
   onEdit,
   onTogglePin,
+  onCycleDisplayUnit,
 }) => {
   const insets = useSafeAreaInsets();
   const squareRef = useRef<View>(null);
@@ -116,13 +121,27 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
     ? `${event.title} ${t.daysPassedPrefix}`
     : `${t.daysLeftPrefix} ${event.title}`;
 
-  const unitLabel = metrics.absDays === 1 ? t.dayUnit : t.daysUnit;
+  const display = formatCountdownDisplay(
+    metrics.absDays,
+    event.displayUnit,
+    lang,
+    {
+      dayUnit: t.dayUnit,
+      daysUnit: t.daysUnit,
+      monthUnit: t.monthUnit,
+      monthsUnit: t.monthsUnit,
+      yearUnit: t.yearUnit,
+      yearsUnit: t.yearsUnit,
+    }
+  );
+
   const hasCardPhoto = Boolean(event.cardBackgroundImageUri);
 
   const mainTextColor =
     event.textColor || (hasCardPhoto ? '#FFFFFF' : theme.posterBodyText);
   const subTextColor =
-    event.textColor || (hasCardPhoto ? 'rgba(255,255,255,0.85)' : theme.posterSubText);
+    event.textColor ||
+    (hasCardPhoto ? 'rgba(255,255,255,0.85)' : theme.posterSubText);
 
   const captureImage = async (): Promise<string | null> => {
     if (Platform.OS === 'web') {
@@ -179,6 +198,13 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
     }
   };
 
+  const numberFontSize = display.isCombined
+    ? Math.round(44 * fontScale)
+    : Math.round(78 * fontScale);
+  const numberLineHeight = display.isCombined
+    ? Math.round(54 * fontScale)
+    : Math.round(88 * fontScale);
+
   const posterCardContent = (
     <>
       <View
@@ -212,7 +238,13 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
         </Text>
       </View>
 
-      <View style={styles.posterCenter}>
+      <Pressable
+        onPress={onCycleDisplayUnit}
+        style={({ pressed }) => [
+          styles.posterCenter,
+          { opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
         <Text
           style={[
             styles.posterNumber,
@@ -220,8 +252,9 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
               color: mainTextColor,
               fontFamily: theme.fontBold,
               fontWeight: theme.isBoldSans ? '900' : '700',
-              fontSize: Math.round(78 * fontScale),
-              lineHeight: Math.round(88 * fontScale),
+              fontSize: numberFontSize,
+              lineHeight: numberLineHeight,
+              letterSpacing: display.isCombined ? -0.5 : -2.5,
               fontVariant: ['tabular-nums'],
               includeFontPadding: false,
             },
@@ -229,21 +262,23 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
           adjustsFontSizeToFit
           numberOfLines={1}
         >
-          {metrics.absDays}
+          {display.value}
         </Text>
-        <Text
-          style={{
-            fontSize: Math.round(13 * fontScale),
-            color: subTextColor,
-            fontFamily: theme.fontRegular,
-            marginTop: 2,
-            letterSpacing: 1.5,
-            includeFontPadding: false,
-          }}
-        >
-          {unitLabel}
-        </Text>
-      </View>
+        {display.unitLabel ? (
+          <Text
+            style={{
+              fontSize: Math.round(13 * fontScale),
+              color: subTextColor,
+              fontFamily: theme.fontRegular,
+              marginTop: 2,
+              letterSpacing: 1.5,
+              includeFontPadding: false,
+            }}
+          >
+            {display.unitLabel}
+          </Text>
+        ) : null}
+      </Pressable>
 
       <View
         style={[

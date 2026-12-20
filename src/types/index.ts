@@ -11,6 +11,10 @@ export type AestheticThemeId =
 
 export type FontSizePreset = 'small' | 'medium' | 'large';
 
+export type FontStylePreset = 'system' | 'songti' | 'boldSans';
+
+export type DisplayUnit = 'days' | 'months' | 'yearsMonths';
+
 export type CountdownMode = 'countdown' | 'countup';
 
 export type RepeatRule = 'none' | 'weekly' | 'monthly' | 'yearly';
@@ -25,6 +29,7 @@ export interface CountdownEvent {
   repeat: RepeatRule;
   category: string;
   pinned: boolean;
+  displayUnit?: DisplayUnit;
   note?: string;
   backgroundImageUri?: string; // Outer 1:1 frame background
   cardBackgroundImageUri?: string; // Replaces the calendar card backdrop itself
@@ -50,6 +55,7 @@ export interface AppSettings {
   language: LanguageCode;
   themeId: AestheticThemeId;
   fontSize: FontSizePreset;
+  fontStyle?: FontStylePreset;
   notificationsEnabled: boolean;
   hapticsEnabled: boolean;
   autoDynamicIcon: boolean;

@@ -1,4 +1,4 @@
-import { CountdownEvent } from '../types';
+import { CountdownEvent, DisplayUnit, LanguageCode } from '../types';
 
 export function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -108,5 +108,131 @@ export function computeCountdown(
     isPast: signedDays < 0,
     workdays: countWorkdays(today, targetDay),
     effectiveDateStr: formatYMD(targetDay),
+  };
+}
+
+export function nextDisplayUnit(current?: DisplayUnit): DisplayUnit {
+  if (current === 'months') return 'yearsMonths';
+  if (current === 'yearsMonths') return 'days';
+  return 'months';
+}
+
+export interface FormattedDisplayValue {
+  value: string;
+  unitLabel: string; // Empty string for combined strings like "1年1個月"
+  isCombined: boolean;
+  unit: DisplayUnit;
+}
+
+export function formatCountdownDisplay(
+  absDays: number,
+  displayUnit: DisplayUnit | undefined,
+  lang: LanguageCode,
+  labels: {
+    dayUnit: string;
+    daysUnit: string;
+    monthUnit: string;
+    monthsUnit: string;
+    yearUnit: string;
+    yearsUnit: string;
+  }
+): FormattedDisplayValue {
+  const unit: DisplayUnit = displayUnit ?? 'days';
+  const DAYS_PER_MONTH = 30.4375;
+
+  if (unit === 'months') {
+    const totalMonths = Math.round(absDays / DAYS_PER_MONTH);
+    if (absDays > 0 && totalMonths === 0) {
+      const approx = (absDays / DAYS_PER_MONTH).toFixed(1);
+      return {
+        value: approx,
+        unitLabel: labels.monthsUnit,
+        isCombined: false,
+        unit: 'months',
+      };
+    }
+    return {
+      value: String(totalMonths),
+      unitLabel: totalMonths === 1 ? labels.monthUnit : labels.monthsUnit,
+      isCombined: false,
+      unit: 'months',
+    };
+  }
+
+  if (unit === 'yearsMonths') {
+    const totalMonths = Math.round(absDays / DAYS_PER_MONTH);
+    const years = Math.floor(totalMonths / 12);
+    const remMonths = totalMonths % 12;
+
+    if (lang === 'en') {
+      if (years > 0 && remMonths > 0) {
+        return {
+          value: `${years}y ${remMonths}m`,
+          unitLabel: '',
+          isCombined: true,
+          unit: 'yearsMonths',
+        };
+      }
+      if (years > 0) {
+        return {
+          value: `${years}y`,
+          unitLabel: '',
+          isCombined: true,
+          unit: 'yearsMonths',
+        };
+      }
+      if (totalMonths > 0) {
+        return {
+          value: `${totalMonths}m`,
+          unitLabel: '',
+          isCombined: true,
+          unit: 'yearsMonths',
+        };
+      }
+      return {
+        value: absDays === 0 ? '0d' : '<1m',
+        unitLabel: '',
+        isCombined: true,
+        unit: 'yearsMonths',
+      };
+    }
+
+    if (years > 0 && remMonths > 0) {
+      return {
+        value: `${years}${labels.yearUnit}${remMonths}${labels.monthUnit}`,
+        unitLabel: '',
+        isCombined: true,
+        unit: 'yearsMonths',
+      };
+    }
+    if (years > 0) {
+      return {
+        value: `${years}${labels.yearUnit}`,
+        unitLabel: '',
+        isCombined: true,
+        unit: 'yearsMonths',
+      };
+    }
+    if (totalMonths > 0) {
+      return {
+        value: `${totalMonths}${labels.monthUnit}`,
+        unitLabel: '',
+        isCombined: true,
+        unit: 'yearsMonths',
+      };
+    }
+    return {
+      value: absDays === 0 ? `0${labels.dayUnit}` : `<1${labels.monthUnit}`,
+      unitLabel: '',
+      isCombined: true,
+      unit: 'yearsMonths',
+    };
+  }
+
+  return {
+    value: String(absDays),
+    unitLabel: absDays === 1 ? labels.dayUnit : labels.daysUnit,
+    isCombined: false,
+    unit: 'days',
   };
 }
