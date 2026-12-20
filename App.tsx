@@ -20,6 +20,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 import { NotoSerifSC_400Regular } from '@expo-google-fonts/noto-serif-sc/400Regular';
 import { NotoSerifSC_700Bold } from '@expo-google-fonts/noto-serif-sc/700Bold';
+import { NotoSansSC_700Bold } from '@expo-google-fonts/noto-sans-sc/700Bold';
+import { NotoSansSC_900Black } from '@expo-google-fonts/noto-sans-sc/900Black';
 import {
   AppSettings,
   CountdownEvent,
@@ -64,6 +66,8 @@ function MainApp() {
   const [fontsLoaded] = useFonts({
     NotoSerifSC_400Regular,
     NotoSerifSC_700Bold,
+    NotoSansSC_700Bold,
+    NotoSansSC_900Black,
   });
 
   const [loading, setLoading] = useState(true);

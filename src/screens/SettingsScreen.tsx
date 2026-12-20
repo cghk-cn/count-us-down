@@ -342,10 +342,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 style={{
                   fontSize: Math.round(14 * fontScale),
                   fontFamily:
-                    item.id === 'songti' ? 'NotoSerifSC_700Bold' : undefined,
+                    item.id === 'songti'
+                      ? 'NotoSerifSC_700Bold'
+                      : item.id === 'boldSans'
+                      ? 'NotoSansSC_900Black'
+                      : undefined,
                   fontWeight:
                     item.id === 'boldSans'
-                      ? '800'
+                      ? '900'
                       : active
                       ? '600'
                       : '400',

@@ -46,6 +46,10 @@ const SONGTI_REG = 'NotoSerifSC_400Regular';
 const SONGTI_SEMI = 'NotoSerifSC_700Bold';
 const SONGTI_BOLD = 'NotoSerifSC_700Bold';
 
+const BOLD_SANS_REG = 'NotoSansSC_700Bold';
+const BOLD_SANS_MED = 'NotoSansSC_700Bold';
+const BOLD_SANS_BLACK = 'NotoSansSC_900Black';
+
 export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
   japanese: {
     id: 'japanese',
@@ -274,9 +278,9 @@ export const MINIMAL_THEMES: Record<AestheticThemeId, MinimalTheme> = {
     btnSaveText: '#D9FF00',
     btnDangerBg: 'rgba(255,59,92,0.18)',
     btnDangerText: '#FF5C77',
-    fontRegular: undefined,
-    fontMedium: undefined,
-    fontBold: undefined,
+    fontRegular: BOLD_SANS_REG,
+    fontMedium: BOLD_SANS_MED,
+    fontBold: BOLD_SANS_BLACK,
     isBoldSans: true,
     isSharp: true,
     useSoftShadow: false,
@@ -338,9 +342,9 @@ export function applyFontStyle(
   if (fontStyle === 'boldSans') {
     return {
       ...base,
-      fontRegular: undefined,
-      fontMedium: undefined,
-      fontBold: undefined,
+      fontRegular: BOLD_SANS_REG,
+      fontMedium: BOLD_SANS_MED,
+      fontBold: BOLD_SANS_BLACK,
       isBoldSans: true,
     };
   }

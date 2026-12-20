@@ -117,11 +117,46 @@ export function nextDisplayUnit(current?: DisplayUnit): DisplayUnit {
   return 'months';
 }
 
-export interface FormattedDisplayValue {
+export interface CountdownPart {
   value: string;
-  unitLabel: string; // Empty string for combined strings like "1年1個月"
-  isCombined: boolean;
+  unitLabel: string;
+  kind: 'year' | 'month' | 'day';
+}
+
+export interface FormattedDisplayValue {
+  parts: CountdownPart[];
   unit: DisplayUnit;
+}
+
+function computeCalendarDiff(a: Date, b: Date): {
+  years: number;
+  months: number;
+  days: number;
+  totalMonths: number;
+} {
+  const start = a.getTime() <= b.getTime() ? startOfDay(a) : startOfDay(b);
+  const end = a.getTime() <= b.getTime() ? startOfDay(b) : startOfDay(a);
+
+  let years = end.getFullYear() - start.getFullYear();
+  let months = end.getMonth() - start.getMonth();
+  let days = end.getDate() - start.getDate();
+
+  if (days < 0) {
+    months -= 1;
+    const prevMonthEnd = new Date(end.getFullYear(), end.getMonth(), 0);
+    days += prevMonthEnd.getDate();
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+
+  return {
+    years: Math.max(0, years),
+    months: Math.max(0, months),
+    days: Math.max(0, days),
+    totalMonths: Math.max(0, years * 12 + months),
+  };
 }
 
 export function formatCountdownDisplay(
@@ -135,104 +170,117 @@ export function formatCountdownDisplay(
     monthsUnit: string;
     yearUnit: string;
     yearsUnit: string;
-  }
+  },
+  effectiveDateStr?: string,
+  now: Date = new Date()
 ): FormattedDisplayValue {
   const unit: DisplayUnit = displayUnit ?? 'days';
   const DAYS_PER_MONTH = 30.4375;
 
   if (unit === 'months') {
-    const totalMonths = Math.round(absDays / DAYS_PER_MONTH);
-    if (absDays > 0 && totalMonths === 0) {
-      const approx = (absDays / DAYS_PER_MONTH).toFixed(1);
+    if (effectiveDateStr) {
+      const target = parseLocalDate(effectiveDateStr);
+      const diff = computeCalendarDiff(now, target);
+      if (diff.totalMonths === 0) {
+        return {
+          parts: [
+            {
+              value: String(diff.days),
+              unitLabel: diff.days === 1 ? labels.dayUnit : labels.daysUnit,
+              kind: 'day',
+            },
+          ],
+          unit: 'months',
+        };
+      }
       return {
-        value: approx,
-        unitLabel: labels.monthsUnit,
-        isCombined: false,
+        parts: [
+          {
+            value: String(diff.totalMonths),
+            unitLabel: diff.totalMonths === 1 ? labels.monthUnit : labels.monthsUnit,
+            kind: 'month',
+          },
+        ],
         unit: 'months',
       };
     }
+
+    const totalMonths = Math.round(absDays / DAYS_PER_MONTH);
     return {
-      value: String(totalMonths),
-      unitLabel: totalMonths === 1 ? labels.monthUnit : labels.monthsUnit,
-      isCombined: false,
+      parts: [
+        {
+          value: String(totalMonths),
+          unitLabel: totalMonths === 1 ? labels.monthUnit : labels.monthsUnit,
+          kind: 'month',
+        },
+      ],
       unit: 'months',
     };
   }
 
   if (unit === 'yearsMonths') {
-    const totalMonths = Math.round(absDays / DAYS_PER_MONTH);
-    const years = Math.floor(totalMonths / 12);
-    const remMonths = totalMonths % 12;
+    const diff = effectiveDateStr
+      ? computeCalendarDiff(now, parseLocalDate(effectiveDateStr))
+      : (() => {
+          const totalM = Math.floor(absDays / DAYS_PER_MONTH);
+          const remD = Math.max(0, Math.round(absDays - totalM * DAYS_PER_MONTH));
+          return {
+            years: Math.floor(totalM / 12),
+            months: totalM % 12,
+            days: remD,
+            totalMonths: totalM,
+          };
+        })();
 
-    if (lang === 'en') {
-      if (years > 0 && remMonths > 0) {
-        return {
-          value: `${years}y ${remMonths}m`,
-          unitLabel: '',
-          isCombined: true,
-          unit: 'yearsMonths',
-        };
-      }
-      if (years > 0) {
-        return {
-          value: `${years}y`,
-          unitLabel: '',
-          isCombined: true,
-          unit: 'yearsMonths',
-        };
-      }
-      if (totalMonths > 0) {
-        return {
-          value: `${totalMonths}m`,
-          unitLabel: '',
-          isCombined: true,
-          unit: 'yearsMonths',
-        };
-      }
-      return {
-        value: absDays === 0 ? '0d' : '<1m',
-        unitLabel: '',
-        isCombined: true,
-        unit: 'yearsMonths',
-      };
+    const parts: CountdownPart[] = [];
+    if (diff.years > 0) {
+      parts.push({
+        value: String(diff.years),
+        unitLabel:
+          lang === 'en'
+            ? 'y'
+            : diff.years === 1
+            ? labels.yearUnit
+            : labels.yearsUnit,
+        kind: 'year',
+      });
+    }
+    if (diff.months > 0) {
+      parts.push({
+        value: String(diff.months),
+        unitLabel:
+          lang === 'en'
+            ? 'm'
+            : diff.months === 1
+            ? labels.monthUnit
+            : labels.monthsUnit,
+        kind: 'month',
+      });
+    }
+    if (diff.days > 0 || parts.length === 0) {
+      parts.push({
+        value: String(diff.days),
+        unitLabel:
+          lang === 'en'
+            ? 'd'
+            : diff.days === 1
+            ? labels.dayUnit
+            : labels.daysUnit,
+        kind: 'day',
+      });
     }
 
-    if (years > 0 && remMonths > 0) {
-      return {
-        value: `${years}${labels.yearUnit}${remMonths}${labels.monthUnit}`,
-        unitLabel: '',
-        isCombined: true,
-        unit: 'yearsMonths',
-      };
-    }
-    if (years > 0) {
-      return {
-        value: `${years}${labels.yearUnit}`,
-        unitLabel: '',
-        isCombined: true,
-        unit: 'yearsMonths',
-      };
-    }
-    if (totalMonths > 0) {
-      return {
-        value: `${totalMonths}${labels.monthUnit}`,
-        unitLabel: '',
-        isCombined: true,
-        unit: 'yearsMonths',
-      };
-    }
-    return {
-      value: absDays === 0 ? `0${labels.dayUnit}` : `<1${labels.monthUnit}`,
-      unitLabel: '',
-      isCombined: true,
-      unit: 'yearsMonths',
-    };
+    return { parts, unit: 'yearsMonths' };
   }
 
   return {
-    value: String(absDays),
-    unitLabel: absDays === 1 ? labels.dayUnit : labels.daysUnit,
-    isCombined: false,
+    parts: [
+      {
+        value: String(absDays),
+        unitLabel: absDays === 1 ? labels.dayUnit : labels.daysUnit,
+        kind: 'day',
+      },
+    ],
     unit: 'days',
   };
 }

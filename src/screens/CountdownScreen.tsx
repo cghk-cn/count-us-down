@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { CountdownEvent, DisplayUnit, LanguageCode } from '../types';
+import { CountdownEvent, LanguageCode } from '../types';
 import { MinimalTheme } from '../theme/styles';
 import {
   formatLocalizedDate,
@@ -22,10 +22,11 @@ import {
 import { CATEGORY_KEYS } from '../data/seedData';
 import {
   computeCountdown,
+  CountdownPart,
   formatCountdownDisplay,
 } from '../utils/dateEngine';
 
-const DELETE_WIDTH = 82;
+const DELETE_WIDTH = 78;
 
 interface SwipeableCardProps {
   id: string;
@@ -35,6 +36,8 @@ interface SwipeableCardProps {
   hapticsEnabled: boolean;
   fontFamily?: string;
   fontSize: number;
+  dangerBg: string;
+  dangerText: string;
   containerStyle?: object;
   onOpenChange: (id: string | null) => void;
   onPress: () => void;
@@ -50,6 +53,8 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   hapticsEnabled,
   fontFamily,
   fontSize,
+  dangerBg,
+  dangerText,
   containerStyle,
   onOpenChange,
   onPress,
@@ -91,14 +96,14 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
         }
         return (
           armedRef.current &&
-          Math.abs(g.dx) > 4 &&
+          g.dx > 4 &&
           Math.abs(g.dx) > Math.abs(g.dy)
         );
       },
       onPanResponderTerminationRequest: () => !armedRef.current,
       onPanResponderMove: (_, g) => {
-        const base = isOpenRef.current ? -DELETE_WIDTH : 0;
-        const next = Math.max(-DELETE_WIDTH - 14, Math.min(0, base + g.dx));
+        const base = isOpenRef.current ? DELETE_WIDTH : 0;
+        const next = Math.max(0, Math.min(DELETE_WIDTH + 16, base + g.dx));
         translateX.setValue(next);
       },
       onPanResponderRelease: (_, g) => {
@@ -106,12 +111,12 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
         const wasArmed = armedRef.current;
         armedRef.current = false;
 
-        const base = isOpenRef.current ? -DELETE_WIDTH : 0;
+        const base = isOpenRef.current ? DELETE_WIDTH : 0;
         const finalX = base + g.dx;
-        if (finalX < -DELETE_WIDTH / 2 || (wasArmed && g.vx < -0.45)) {
+        if (finalX > DELETE_WIDTH / 2 || (wasArmed && g.vx > 0.4)) {
           onOpenChange(id);
           Animated.spring(translateX, {
-            toValue: -DELETE_WIDTH,
+            toValue: DELETE_WIDTH,
             useNativeDriver: true,
             damping: 22,
             stiffness: 240,
@@ -130,7 +135,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
         clearTimer();
         armedRef.current = false;
         Animated.spring(translateX, {
-          toValue: isOpenRef.current ? -DELETE_WIDTH : 0,
+          toValue: isOpenRef.current ? DELETE_WIDTH : 0,
           useNativeDriver: true,
         }).start();
       },
@@ -144,12 +149,11 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
       if (hapticsEnabled && Platform.OS !== 'web') {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       }
-    }, 200);
+    }, 180);
   };
 
   const handlePressOut = () => {
     clearTimer();
-    // Slight delay so PanResponder can check armedRef on release
     setTimeout(() => {
       if (!isOpenRef.current) {
         armedRef.current = false;
@@ -170,32 +174,56 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
     onPress();
   };
 
+  const actionOpacity = translateX.interpolate({
+    inputRange: [0, 24, DELETE_WIDTH],
+    outputRange: [0, 0.55, 1],
+    extrapolate: 'clamp',
+  });
+
+  const actionScale = translateX.interpolate({
+    inputRange: [0, DELETE_WIDTH],
+    outputRange: [0.84, 1],
+    extrapolate: 'clamp',
+  });
+
   return (
     <View style={[styles.swipeWrapper, containerStyle, { borderRadius }]}>
-      <Pressable
-        onPress={onDelete}
+      <Animated.View
         style={[
-          styles.deleteUnderlay,
+          styles.deleteLeftWrap,
           {
-            width: DELETE_WIDTH + 16,
-            borderTopRightRadius: borderRadius,
-            borderBottomRightRadius: borderRadius,
+            width: DELETE_WIDTH - 8,
+            opacity: actionOpacity,
+            transform: [{ scale: actionScale }],
           },
         ]}
       >
-        <Text
-          style={{
-            color: '#FFFFFF',
-            fontSize,
-            fontFamily,
-            fontWeight: '700',
-            paddingLeft: 12,
-            includeFontPadding: false,
-          }}
+        <Pressable
+          onPress={onDelete}
+          accessibilityLabel={deleteLabel}
+          style={({ pressed }) => [
+            styles.deletePill,
+            {
+              backgroundColor: dangerBg,
+              opacity: pressed ? 0.78 : 1,
+            },
+          ]}
         >
-          {deleteLabel}
-        </Text>
-      </Pressable>
+          <Ionicons name="trash-outline" size={16} color={dangerText} />
+          <Text
+            style={{
+              color: dangerText,
+              fontSize: Math.max(10.5, fontSize - 1),
+              fontFamily,
+              fontWeight: '700',
+              marginTop: 2,
+              includeFontPadding: false,
+            }}
+          >
+            {deleteLabel}
+          </Text>
+        </Pressable>
+      </Animated.View>
 
       <Animated.View
         {...panResponder.panHandlers}
@@ -205,7 +233,7 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
           onPress={handleCardPress}
-          delayLongPress={200}
+          delayLongPress={180}
         >
           {children}
         </Pressable>
@@ -275,12 +303,12 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
     [t]
   );
 
-  const getUnitColors = (unit: DisplayUnit | undefined, isPast: boolean) => {
-    if (unit === 'months') {
-      return { bg: theme.monthsBg, text: theme.monthsText };
-    }
-    if (unit === 'yearsMonths') {
+  const getPartColors = (kind: CountdownPart['kind'], isPast: boolean) => {
+    if (kind === 'year') {
       return { bg: theme.yearsMonthsBg, text: theme.yearsMonthsText };
+    }
+    if (kind === 'month') {
+      return { bg: theme.monthsBg, text: theme.monthsText };
     }
     if (isPast) {
       return { bg: theme.countupBg, text: theme.countupText };
@@ -295,7 +323,8 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
           heroMetrics.absDays,
           pinnedHero.displayUnit,
           lang,
-          unitLabels
+          unitLabels,
+          heroMetrics.effectiveDateStr
         )
       : null;
 
@@ -307,14 +336,8 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
     const titleColor = hasPhoto ? '#FFFFFF' : theme.textSecondary;
     const numColor = pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : theme.text);
     const dateColor = hasPhoto ? 'rgba(255,255,255,0.84)' : theme.textMuted;
-    const heroUnitColors = getUnitColors(pinnedHero.displayUnit, heroMetrics.isPast);
-    const unitAccentColor =
-      pinnedHero.textColor ||
-      (hasPhoto
-        ? '#FFFFFF'
-        : pinnedHero.displayUnit && pinnedHero.displayUnit !== 'days'
-        ? heroUnitColors.text
-        : theme.accent);
+    const isMulti = heroDisplay.parts.length > 1;
+    const firstPart = heroDisplay.parts[0];
 
     return (
       <View style={styles.heroContent}>
@@ -345,43 +368,94 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         </View>
 
         <View style={styles.heroNumRow}>
-          <Text
-            style={{
-              fontSize: heroDisplay.isCombined
-                ? Math.round(38 * fontScale)
-                : Math.round(58 * fontScale),
-              lineHeight: heroDisplay.isCombined
-                ? Math.round(46 * fontScale)
-                : Math.round(64 * fontScale),
-              color:
-                pinnedHero.displayUnit &&
-                pinnedHero.displayUnit !== 'days' &&
-                !pinnedHero.textColor &&
-                !hasPhoto
-                  ? heroUnitColors.text
-                  : numColor,
-              fontFamily: theme.fontBold,
-              fontWeight: theme.isBoldSans ? '900' : '700',
-              letterSpacing: heroDisplay.isCombined ? -0.5 : -2,
-              fontVariant: ['tabular-nums'],
-              includeFontPadding: false,
-            }}
-          >
-            {heroDisplay.value}
-          </Text>
-          {heroDisplay.unitLabel ? (
-            <Text
-              style={{
-                fontSize: Math.round(14 * fontScale),
-                color: unitAccentColor,
-                fontFamily: theme.fontMedium,
-                fontWeight: theme.isBoldSans ? '800' : '600',
-                includeFontPadding: false,
-              }}
-            >
-              {heroDisplay.unitLabel}
-            </Text>
-          ) : null}
+          {isMulti ? (
+            heroDisplay.parts.map((part) => {
+              const pc = getPartColors(part.kind, heroMetrics.isPast);
+              return (
+                <View key={part.kind} style={styles.heroPartGroup}>
+                  <Text
+                    style={{
+                      fontSize: Math.round(34 * fontScale),
+                      lineHeight: Math.round(40 * fontScale),
+                      color:
+                        pinnedHero.textColor || (hasPhoto ? '#FFFFFF' : pc.text),
+                      fontFamily: theme.fontBold,
+                      fontWeight: theme.isBoldSans ? '900' : '700',
+                      letterSpacing: -1,
+                      fontVariant: ['tabular-nums'],
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {part.value}
+                  </Text>
+                  <View
+                    style={[
+                      styles.unitChip,
+                      {
+                        backgroundColor: hasPhoto
+                          ? 'rgba(0,0,0,0.34)'
+                          : pc.bg,
+                        borderRadius: theme.isSharp ? 2 : 5,
+                        minWidth: 22,
+                        paddingHorizontal: 5,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: Math.round(11 * fontScale),
+                        color: hasPhoto ? '#FFFFFF' : pc.text,
+                        fontFamily: theme.fontMedium,
+                        fontWeight: theme.isBoldSans ? '700' : '600',
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {part.unitLabel}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })
+          ) : (
+            <>
+              <Text
+                style={{
+                  fontSize: Math.round(58 * fontScale),
+                  lineHeight: Math.round(64 * fontScale),
+                  color:
+                    firstPart.kind !== 'day' &&
+                    !pinnedHero.textColor &&
+                    !hasPhoto
+                      ? getPartColors(firstPart.kind, heroMetrics.isPast).text
+                      : numColor,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '900' : '700',
+                  letterSpacing: -2,
+                  fontVariant: ['tabular-nums'],
+                  includeFontPadding: false,
+                }}
+              >
+                {firstPart.value}
+              </Text>
+              <Text
+                style={{
+                  fontSize: Math.round(14 * fontScale),
+                  color:
+                    pinnedHero.textColor ||
+                    (hasPhoto
+                      ? '#FFFFFF'
+                      : firstPart.kind !== 'day'
+                      ? getPartColors(firstPart.kind, heroMetrics.isPast).text
+                      : theme.accent),
+                  fontFamily: theme.fontMedium,
+                  fontWeight: theme.isBoldSans ? '700' : '600',
+                  includeFontPadding: false,
+                }}
+              >
+                {firstPart.unitLabel}
+              </Text>
+            </>
+          )}
         </View>
 
         {pinnedHero.note ? (
@@ -459,7 +533,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
           deleteLabel={t.delete}
           hapticsEnabled={hapticsEnabled}
           fontFamily={theme.fontMedium}
-          fontSize={Math.round(14 * fontScale)}
+          fontSize={Math.round(12 * fontScale)}
+          dangerBg={theme.btnDangerBg}
+          dangerText={theme.btnDangerText}
           containerStyle={{
             marginBottom: 18,
             ...(theme.useSoftShadow
@@ -536,8 +612,8 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   fontFamily: active ? theme.fontBold : theme.fontRegular,
                   fontWeight: theme.isBoldSans
                     ? active
-                      ? '800'
-                      : '500'
+                      ? '900'
+                      : '700'
                     : active
                     ? '600'
                     : '400',
@@ -551,7 +627,7 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
         })}
       </ScrollView>
 
-      {/* Slimmer Days-Matter List with Note Subtitle & Long-Press Swipe Delete */}
+      {/* Slimmer Days-Matter List with Separated Units & Left-to-Right Swipe Delete */}
       {events.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text
@@ -573,13 +649,12 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
               m.absDays,
               ev.displayUnit,
               lang,
-              unitLabels
-            );
-            const { bg: unitBg, text: unitText } = getUnitColors(
-              ev.displayUnit,
-              m.isPast
+              unitLabels,
+              m.effectiveDateStr
             );
             const rowRadius = theme.useSoftShadow ? 10 : 0;
+            const isMulti = display.parts.length > 1;
+            const firstPart = display.parts[0];
 
             return (
               <SwipeableCard
@@ -590,7 +665,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                 deleteLabel={t.delete}
                 hapticsEnabled={hapticsEnabled}
                 fontFamily={theme.fontMedium}
-                fontSize={Math.round(13 * fontScale)}
+                fontSize={Math.round(11.5 * fontScale)}
+                dangerBg={theme.btnDangerBg}
+                dangerText={theme.btnDangerText}
                 containerStyle={{
                   marginBottom: theme.useSoftShadow ? 7 : 0,
                   borderBottomWidth: theme.useSoftShadow
@@ -680,51 +757,77 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   </View>
 
                   <View style={styles.rowRight}>
-                    {display.isCombined ? (
-                      <View
-                        style={[
-                          styles.unitChip,
-                          {
-                            backgroundColor: unitBg,
-                            borderRadius: theme.isSharp ? 2 : 6,
-                            paddingHorizontal: 9,
-                            paddingVertical: 4,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={{
-                            fontSize: Math.round(13.5 * fontScale),
-                            color: unitText,
-                            fontFamily: theme.fontBold,
-                            fontWeight: theme.isBoldSans ? '800' : '600',
-                            fontVariant: ['tabular-nums'],
-                            includeFontPadding: false,
-                          }}
-                        >
-                          {display.value}
-                        </Text>
-                      </View>
+                    {isMulti ? (
+                      display.parts.map((part) => {
+                        const pc = getPartColors(part.kind, m.isPast);
+                        return (
+                          <View key={part.kind} style={styles.rowPartGroup}>
+                            <Text
+                              style={{
+                                fontSize: Math.round(16 * fontScale),
+                                color: pc.text,
+                                fontFamily: theme.fontBold,
+                                fontWeight: theme.isBoldSans ? '900' : '600',
+                                letterSpacing: -0.4,
+                                fontVariant: ['tabular-nums'],
+                                includeFontPadding: false,
+                              }}
+                            >
+                              {part.value}
+                            </Text>
+                            <View
+                              style={[
+                                styles.unitChip,
+                                {
+                                  backgroundColor: pc.bg,
+                                  borderRadius: theme.isSharp ? 2 : 5,
+                                  minWidth: 20,
+                                  paddingHorizontal: 5,
+                                  paddingVertical: 2,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: Math.round(10 * fontScale),
+                                  color: pc.text,
+                                  fontFamily: theme.fontMedium,
+                                  fontWeight: theme.isBoldSans ? '700' : '600',
+                                  includeFontPadding: false,
+                                }}
+                              >
+                                {part.unitLabel}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })
                     ) : (
                       <>
                         <Text
                           style={{
                             fontSize: Math.round(21 * fontScale),
-                            color: theme.text,
+                            color:
+                              firstPart.kind !== 'day'
+                                ? getPartColors(firstPart.kind, m.isPast).text
+                                : theme.text,
                             fontFamily: theme.fontBold,
-                            fontWeight: theme.isBoldSans ? '800' : '600',
+                            fontWeight: theme.isBoldSans ? '900' : '600',
                             letterSpacing: -0.5,
                             fontVariant: ['tabular-nums'],
                             includeFontPadding: false,
                           }}
                         >
-                          {display.value}
+                          {firstPart.value}
                         </Text>
                         <View
                           style={[
                             styles.unitChip,
                             {
-                              backgroundColor: unitBg,
+                              backgroundColor: getPartColors(
+                                firstPart.kind,
+                                m.isPast
+                              ).bg,
                               borderRadius: theme.isSharp ? 2 : 5,
                             },
                           ]}
@@ -732,13 +835,14 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                           <Text
                             style={{
                               fontSize: Math.round(10.5 * fontScale),
-                              color: unitText,
+                              color: getPartColors(firstPart.kind, m.isPast)
+                                .text,
                               fontFamily: theme.fontMedium,
-                              fontWeight: theme.isBoldSans ? '800' : '600',
+                              fontWeight: theme.isBoldSans ? '700' : '600',
                               includeFontPadding: false,
                             }}
                           >
-                            {display.unitLabel}
+                            {firstPart.unitLabel}
                           </Text>
                         </View>
                       </>
@@ -778,12 +882,20 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
-  deleteUnderlay: {
+  deleteLeftWrap: {
     position: 'absolute',
-    right: 0,
+    left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: '#DC2626',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingLeft: 4,
+  },
+  deletePill: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -804,10 +916,16 @@ const styles = StyleSheet.create({
   },
   heroNumRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     gap: 8,
     marginTop: 10,
     marginBottom: 6,
+  },
+  heroPartGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
   },
   catBar: {
     gap: 22,
@@ -828,7 +946,7 @@ const styles = StyleSheet.create({
   },
   rowLeft: {
     flex: 1,
-    paddingRight: 14,
+    paddingRight: 10,
     gap: 2,
   },
   rowTitleLine: {
@@ -839,12 +957,17 @@ const styles = StyleSheet.create({
   rowRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
+  },
+  rowPartGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
   },
   unitChip: {
     paddingHorizontal: 7,
     paddingVertical: 3,
-    minWidth: 30,
+    minWidth: 28,
     alignItems: 'center',
   },
   emptyWrap: {

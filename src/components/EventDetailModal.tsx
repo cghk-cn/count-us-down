@@ -22,6 +22,7 @@ import { MinimalTheme } from '../theme/styles';
 import { formatLocalizedDate, Translations } from '../i18n/translations';
 import {
   computeCountdown,
+  CountdownPart,
   formatCountdownDisplay,
 } from '../utils/dateEngine';
 
@@ -132,7 +133,8 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
       monthsUnit: t.monthsUnit,
       yearUnit: t.yearUnit,
       yearsUnit: t.yearsUnit,
-    }
+    },
+    metrics.effectiveDateStr
   );
 
   const hasCardPhoto = Boolean(event.cardBackgroundImageUri);
@@ -142,6 +144,19 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
   const subTextColor =
     event.textColor ||
     (hasCardPhoto ? 'rgba(255,255,255,0.85)' : theme.posterSubText);
+
+  const getPartColors = (kind: CountdownPart['kind']) => {
+    if (kind === 'year') {
+      return { bg: theme.yearsMonthsBg, text: theme.yearsMonthsText };
+    }
+    if (kind === 'month') {
+      return { bg: theme.monthsBg, text: theme.monthsText };
+    }
+    if (metrics.isPast) {
+      return { bg: theme.countupBg, text: theme.countupText };
+    }
+    return { bg: theme.badgeBg, text: theme.badgeText };
+  };
 
   const captureImage = async (): Promise<string | null> => {
     if (Platform.OS === 'web') {
@@ -198,12 +213,8 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
     }
   };
 
-  const numberFontSize = display.isCombined
-    ? Math.round(44 * fontScale)
-    : Math.round(78 * fontScale);
-  const numberLineHeight = display.isCombined
-    ? Math.round(54 * fontScale)
-    : Math.round(88 * fontScale);
+  const isMultiPart = display.parts.length > 1;
+  const singlePart = display.parts[0];
 
   const posterCardContent = (
     <>
@@ -227,7 +238,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                 ? event.textColor || '#FFFFFF'
                 : theme.posterHeaderText,
               fontFamily: theme.fontMedium,
-              fontWeight: theme.isBoldSans ? '800' : '600',
+              fontWeight: theme.isBoldSans ? '700' : '600',
               fontSize: Math.round(15 * fontScale),
               includeFontPadding: false,
             },
@@ -242,42 +253,119 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
         onPress={onCycleDisplayUnit}
         style={({ pressed }) => [
           styles.posterCenter,
-          { opacity: pressed ? 0.7 : 1 },
+          { opacity: pressed ? 0.72 : 1 },
         ]}
       >
-        <Text
-          style={[
-            styles.posterNumber,
-            {
-              color: mainTextColor,
-              fontFamily: theme.fontBold,
-              fontWeight: theme.isBoldSans ? '900' : '700',
-              fontSize: numberFontSize,
-              lineHeight: numberLineHeight,
-              letterSpacing: display.isCombined ? -0.5 : -2.5,
-              fontVariant: ['tabular-nums'],
-              includeFontPadding: false,
-            },
-          ]}
-          adjustsFontSizeToFit
-          numberOfLines={1}
-        >
-          {display.value}
-        </Text>
-        {display.unitLabel ? (
-          <Text
-            style={{
-              fontSize: Math.round(13 * fontScale),
-              color: subTextColor,
-              fontFamily: theme.fontRegular,
-              marginTop: 2,
-              letterSpacing: 1.5,
-              includeFontPadding: false,
-            }}
-          >
-            {display.unitLabel}
-          </Text>
-        ) : null}
+        {isMultiPart ? (
+          <View style={styles.multiPartRow}>
+            {display.parts.map((part) => {
+              const pColor = getPartColors(part.kind);
+              const valColor =
+                event.textColor || (hasCardPhoto ? '#FFFFFF' : pColor.text);
+              return (
+                <View key={part.kind} style={styles.partGroup}>
+                  <Text
+                    style={{
+                      color: valColor,
+                      fontFamily: theme.fontBold,
+                      fontWeight: theme.isBoldSans ? '900' : '700',
+                      fontSize: Math.round(40 * fontScale),
+                      lineHeight: Math.round(46 * fontScale),
+                      letterSpacing: -1,
+                      fontVariant: ['tabular-nums'],
+                      includeFontPadding: false,
+                    }}
+                  >
+                    {part.value}
+                  </Text>
+                  <View
+                    style={[
+                      styles.partChip,
+                      {
+                        backgroundColor: hasCardPhoto
+                          ? 'rgba(0,0,0,0.34)'
+                          : pColor.bg,
+                        borderRadius: theme.isSharp ? 2 : 6,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: hasCardPhoto ? '#FFFFFF' : pColor.text,
+                        fontFamily: theme.fontMedium,
+                        fontWeight: theme.isBoldSans ? '700' : '600',
+                        fontSize: Math.round(12 * fontScale),
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {part.unitLabel}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <>
+            <Text
+              style={[
+                styles.posterNumber,
+                {
+                  color:
+                    singlePart.kind !== 'day' &&
+                    !event.textColor &&
+                    !hasCardPhoto
+                      ? getPartColors(singlePart.kind).text
+                      : mainTextColor,
+                  fontFamily: theme.fontBold,
+                  fontWeight: theme.isBoldSans ? '900' : '700',
+                  fontSize: Math.round(78 * fontScale),
+                  lineHeight: Math.round(88 * fontScale),
+                  fontVariant: ['tabular-nums'],
+                  includeFontPadding: false,
+                },
+              ]}
+              adjustsFontSizeToFit
+              numberOfLines={1}
+            >
+              {singlePart.value}
+            </Text>
+            <View
+              style={
+                singlePart.kind !== 'day'
+                  ? [
+                      styles.singleUnitChip,
+                      {
+                        backgroundColor: hasCardPhoto
+                          ? 'rgba(0,0,0,0.34)'
+                          : getPartColors(singlePart.kind).bg,
+                        borderRadius: theme.isSharp ? 2 : 6,
+                      },
+                    ]
+                  : undefined
+              }
+            >
+              <Text
+                style={{
+                  fontSize: Math.round(13 * fontScale),
+                  color:
+                    singlePart.kind !== 'day' && !hasCardPhoto
+                      ? getPartColors(singlePart.kind).text
+                      : subTextColor,
+                  fontFamily:
+                    singlePart.kind !== 'day'
+                      ? theme.fontMedium
+                      : theme.fontRegular,
+                  marginTop: singlePart.kind === 'day' ? 2 : 0,
+                  letterSpacing: 1.5,
+                  includeFontPadding: false,
+                }}
+              >
+                {singlePart.unitLabel}
+              </Text>
+            </View>
+          </>
+        )}
       </Pressable>
 
       <View
@@ -298,7 +386,8 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
             includeFontPadding: false,
           }}
         >
-          {t.targetDateLabel} · {formatLocalizedDate(metrics.effectiveDateStr, lang)}
+          {t.targetDateLabel} ·{' '}
+          {formatLocalizedDate(metrics.effectiveDateStr, lang)}
         </Text>
         {event.note ? (
           <Text
@@ -426,7 +515,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
                   fontSize: Math.round(13 * fontScale),
                   color: theme.btnSaveText,
                   fontFamily: theme.fontBold,
-                  fontWeight: theme.isBoldSans ? '800' : '600',
+                  fontWeight: theme.isBoldSans ? '900' : '600',
                   includeFontPadding: false,
                 }}
               >
@@ -620,12 +709,34 @@ const styles = StyleSheet.create({
   },
   posterCenter: {
     paddingVertical: 28,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 140,
   },
   posterNumber: {
     letterSpacing: -2.5,
+  },
+  singleUnitChip: {
+    marginTop: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  multiPartRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  partGroup: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 4,
+  },
+  partChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   posterFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
