@@ -50,7 +50,7 @@ git push origin "${TAG}" --force
 
 if [ -z "${APK_PATH}" ]; then
   echo "==> 4. 雲端編譯最新版 Android APK (EAS Build)..."
-  BUILD_JSON="$(npx eas-cli build -p android --profile preview --non-interactive --json)"
+  BUILD_JSON="$(EAS_SKIP_AUTO_FINGERPRINT=1 npx eas-cli build -p android --profile preview --non-interactive --json)"
   APK_URL="$(node -e "
     const raw = process.argv[1];
     const parsed = JSON.parse(raw);
