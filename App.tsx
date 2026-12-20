@@ -384,6 +384,8 @@ function MainApp() {
         ref={pagerRef}
         horizontal
         pagingEnabled
+        bounces={false}
+        overScrollMode="never"
         scrollEnabled={!pagerLocked}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={handlePagerEnd}

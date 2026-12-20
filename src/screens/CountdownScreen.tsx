@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated,
   ImageBackground,
-  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -37,7 +35,6 @@ interface SwipeableCardProps {
   dangerColor: string;
   containerStyle?: object;
   onOpenChange: (id: string | null) => void;
-  onSwipeStateChange: (swiping: boolean) => void;
   onPress: () => void;
   onDelete: () => void;
   children: React.ReactNode;
@@ -52,157 +49,115 @@ const SwipeableCard: React.FC<SwipeableCardProps> = ({
   dangerColor,
   containerStyle,
   onOpenChange,
-  onSwipeStateChange,
   onPress,
   onDelete,
   children,
 }) => {
-  const translateX = useRef(new Animated.Value(0)).current;
+  const scrollRef = useRef<ScrollView>(null);
+  const [cardWidth, setCardWidth] = useState(0);
+  const initializedRef = useRef(false);
   const isOpenRef = useRef(isOpen);
 
   useEffect(() => {
     isOpenRef.current = isOpen;
-    if (!isOpen) {
-      Animated.spring(translateX, {
-        toValue: 0,
-        useNativeDriver: true,
-        damping: 26,
-        stiffness: 280,
-      }).start();
+    if (!isOpen && initializedRef.current && cardWidth > 0) {
+      scrollRef.current?.scrollTo({ x: DELETE_WIDTH, animated: true });
     }
-  }, [isOpen, translateX]);
+  }, [isOpen, cardWidth]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onStartShouldSetPanResponderCapture: () => false,
-      onMoveShouldSetPanResponderCapture: (_, g) => {
-        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.15;
-        if (!isHorizontal) return false;
-        if (isOpenRef.current) {
-          return Math.abs(g.dx) > 5;
-        }
-        return g.dx > 6;
-      },
-      onMoveShouldSetPanResponder: (_, g) => {
-        const isHorizontal = Math.abs(g.dx) > Math.abs(g.dy) * 1.15;
-        if (!isHorizontal) return false;
-        if (isOpenRef.current) {
-          return Math.abs(g.dx) > 5;
-        }
-        return g.dx > 6;
-      },
-      onPanResponderGrant: () => {
-        onSwipeStateChange(true);
-      },
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderMove: (_, g) => {
-        const base = isOpenRef.current ? DELETE_WIDTH : 0;
-        const next = Math.max(0, Math.min(DELETE_WIDTH + 18, base + g.dx));
-        translateX.setValue(next);
-      },
-      onPanResponderRelease: (_, g) => {
-        onSwipeStateChange(false);
-        const base = isOpenRef.current ? DELETE_WIDTH : 0;
-        const finalX = base + g.dx;
-        const shouldOpen = isOpenRef.current
-          ? !(g.dx < -14 || g.vx < -0.3 || finalX < DELETE_WIDTH * 0.65)
-          : finalX > DELETE_WIDTH * 0.4 || g.vx > 0.3;
+  const handleLayout = (e: { nativeEvent: { layout: { width: number } } }) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && w !== cardWidth) {
+      setCardWidth(w);
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        requestAnimationFrame(() => {
+          scrollRef.current?.scrollTo({
+            x: isOpenRef.current ? 0 : DELETE_WIDTH,
+            animated: false,
+          });
+        });
+      }
+    }
+  };
 
-        if (shouldOpen) {
-          if (!isOpenRef.current && hapticsEnabled && Platform.OS !== 'web') {
-            Haptics.selectionAsync().catch(() => {});
-          }
-          onOpenChange(id);
-          Animated.spring(translateX, {
-            toValue: DELETE_WIDTH,
-            useNativeDriver: true,
-            damping: 24,
-            stiffness: 260,
-          }).start();
-        } else {
-          onOpenChange(null);
-          Animated.spring(translateX, {
-            toValue: 0,
-            useNativeDriver: true,
-            damping: 26,
-            stiffness: 280,
-          }).start();
-        }
-      },
-      onPanResponderTerminate: () => {
-        onSwipeStateChange(false);
-        Animated.spring(translateX, {
-          toValue: isOpenRef.current ? DELETE_WIDTH : 0,
-          useNativeDriver: true,
-          damping: 26,
-          stiffness: 280,
-        }).start();
-      },
-    })
-  ).current;
+  const handleScrollEnd = (e: {
+    nativeEvent: { contentOffset: { x: number } };
+  }) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const nowOpen = x < DELETE_WIDTH * 0.5;
+    if (nowOpen) {
+      if (!isOpenRef.current && hapticsEnabled && Platform.OS !== 'web') {
+        Haptics.selectionAsync().catch(() => {});
+      }
+      isOpenRef.current = true;
+      onOpenChange(id);
+    } else if (isOpenRef.current) {
+      isOpenRef.current = false;
+      onOpenChange(null);
+    }
+  };
 
   const handleCardPress = () => {
     if (isOpenRef.current) {
+      isOpenRef.current = false;
       onOpenChange(null);
-      Animated.spring(translateX, {
-        toValue: 0,
-        useNativeDriver: true,
-        damping: 26,
-        stiffness: 280,
-      }).start();
+      scrollRef.current?.scrollTo({ x: DELETE_WIDTH, animated: true });
       return;
     }
     onPress();
   };
 
-  const actionOpacity = translateX.interpolate({
-    inputRange: [0, 18, DELETE_WIDTH],
-    outputRange: [0, 0.5, 1],
-    extrapolate: 'clamp',
-  });
-
-  const actionScale = translateX.interpolate({
-    inputRange: [0, DELETE_WIDTH],
-    outputRange: [0.65, 1],
-    extrapolate: 'clamp',
-  });
-
   return (
-    <View style={[styles.swipeWrapper, containerStyle, { borderRadius }]}>
-      <Animated.View
-        style={[
-          styles.deleteLeftWrap,
-          {
-            width: DELETE_WIDTH - 8,
-            opacity: actionOpacity,
-            transform: [{ scale: actionScale }],
-          },
-        ]}
-      >
-        <Pressable
-          onPress={onDelete}
-          hitSlop={8}
-          accessibilityLabel={deleteLabel}
-          style={({ pressed }) => [
-            styles.deleteCircle,
-            {
-              backgroundColor: dangerColor,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
+    <View
+      onLayout={handleLayout}
+      style={[styles.swipeWrapper, containerStyle, { borderRadius }]}
+    >
+      {cardWidth > 0 ? (
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          nestedScrollEnabled
+          showsHorizontalScrollIndicator={false}
+          bounces={false}
+          overScrollMode="never"
+          decelerationRate="fast"
+          snapToOffsets={[0, DELETE_WIDTH]}
+          disableIntervalMomentum
+          scrollEventThrottle={16}
+          contentOffset={{ x: isOpen ? 0 : DELETE_WIDTH, y: 0 }}
+          onMomentumScrollEnd={handleScrollEnd}
+          onScrollEndDrag={handleScrollEnd}
+          contentContainerStyle={{
+            width: cardWidth + DELETE_WIDTH,
+            flexDirection: 'row',
+            alignItems: 'stretch',
+          }}
         >
-          <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
-        </Pressable>
-      </Animated.View>
+          <View style={[styles.deleteLeftWrap, { width: DELETE_WIDTH }]}>
+            <Pressable
+              onPress={onDelete}
+              hitSlop={8}
+              accessibilityLabel={deleteLabel}
+              style={({ pressed }) => [
+                styles.deleteCircle,
+                {
+                  backgroundColor: dangerColor,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
+            </Pressable>
+          </View>
 
-      <Animated.View
-        {...panResponder.panHandlers}
-        style={{ transform: [{ translateX }] }}
-      >
-        <Pressable onPress={handleCardPress}>{children}</Pressable>
-      </Animated.View>
+          <View style={{ width: cardWidth }}>
+            <Pressable onPress={handleCardPress}>{children}</Pressable>
+          </View>
+        </ScrollView>
+      ) : (
+        <Pressable onPress={onPress}>{children}</Pressable>
+      )}
     </View>
   );
 };
@@ -230,16 +185,9 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
   onSelectEvent,
   onDeleteEvent,
   onAddEvent,
-  onSwipeStateChange,
 }) => {
   const [selectedCat, setSelectedCat] = useState<string>('all');
   const [openDeleteId, setOpenDeleteId] = useState<string | null>(null);
-  const [isCardSwiping, setIsCardSwiping] = useState(false);
-
-  const handleSwipeStateChange = (swiping: boolean) => {
-    setIsCardSwiping(swiping);
-    onSwipeStateChange?.(swiping);
-  };
 
   const pinnedHero = useMemo(
     () => events.find((e) => e.pinned) || events[0] || null,
@@ -464,7 +412,6 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
-      scrollEnabled={!isCardSwiping}
       onScrollBeginDrag={() => {
         if (openDeleteId) setOpenDeleteId(null);
       }}
@@ -503,7 +450,6 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
           dangerColor={theme.danger}
           containerStyle={{ marginBottom: 18 }}
           onOpenChange={setOpenDeleteId}
-          onSwipeStateChange={handleSwipeStateChange}
           onPress={() => onSelectEvent(pinnedHero)}
           onDelete={() => {
             setOpenDeleteId(null);
@@ -631,7 +577,6 @@ export const CountdownScreen: React.FC<CountdownScreenProps> = ({
                   borderBottomColor: theme.hairline,
                 }}
                 onOpenChange={setOpenDeleteId}
-                onSwipeStateChange={handleSwipeStateChange}
                 onPress={() => onSelectEvent(ev)}
                 onDelete={() => {
                   setOpenDeleteId(null);
@@ -833,12 +778,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   deleteLeftWrap: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingRight: 8,
   },
   deleteCircle: {
     width: 42,
